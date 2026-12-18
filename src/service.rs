@@ -1,5 +1,5 @@
 // 服务的状态、启动和停止
-use crate::{bail, clock::now_ms, logs, store::{log_file, run_file, Config, Run, Service}, system, Result};
+use crate::{bail, clock::now_ms, logs, store::{log_file, previous, run_file, Config, Run, Service}, system, Result};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, Stdio};
 use std::{env, fs, io, thread, time::Duration};
@@ -69,6 +69,10 @@ pub fn start(s: &Service) -> Result<()> {
     }
     let path = log_file(&s.id);
     fs::create_dir_all(path.parent().unwrap())?;
+    // 上一次的日志留一份，重启后还能查之前为什么出错
+    if path.exists() {
+        fs::rename(&path, log_file(&previous(&s.id)))?;
+    }
     fs::write(&path, "")?;
     let record = run_file(&s.id);
     if record.exists() {

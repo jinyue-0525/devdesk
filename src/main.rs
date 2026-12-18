@@ -7,7 +7,7 @@ mod system;
 
 use service::{start, status, stop, State, Status};
 use std::{collections::HashMap, env, fs, path::PathBuf, process::exit, thread, time::{Duration, Instant}};
-use store::{log_file, run_file, Config, Service};
+use store::{log_file, previous, run_file, Config, Service};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -30,6 +30,7 @@ const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等
   devdesk restart 后端                            改完代码，重新构建并重启
   devdesk errors 后端                             看有哪几种报错、从几点开始
   devdesk logs 后端 --errors --since 16:30        看那之后的报错内容
+  devdesk errors 后端 --prev                      重启之后，看上一次运行报过什么错
 
 用法：devdesk <命令> [参数]
 
@@ -40,11 +41,12 @@ const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等
   restart <服务>          重启并等它就绪（配了构建命令的先构建）
   up                      当前项目的服务按顺序全部启动，等全部就绪
   down                    当前项目的服务全部停止
-  logs <服务> [-n 行数] [--errors] [--since 时间] [-f]
+  logs <服务> [-n 行数] [--errors] [--since 时间] [--prev] [-f]
                           看最后 40 行日志；--errors 只看报错，-f 持续输出
                           --since 16:30 从这个时间往后看 200 行，也可以写 "2026-12-18 16:30"
-  errors <服务> [--since 时间]
-                          有哪几种报错：相同的合并成一行，写明从几点开始、几条、最近一次
+  errors <服务> [--since 时间] [--prev]
+                          有哪几种报错：相同的合并成一行，写明从几点开始、几条、最近一次；全文用 logs --errors 看
+                          启动时日志从头记，logs 和 errors 加 --prev 看上一次运行的
   add <名称> --cmd <启动命令> [--build 构建命令] [--port 端口] [--cwd 目录]
                           添加服务，目录默认是当前目录；构建命令在每次启动前先运行
   set <服务> [--name 名称] [--cmd 启动命令] [--build 构建命令] [--port 端口] [--cwd 目录]
@@ -92,6 +94,18 @@ impl Args {
     fn since(&self) -> Result<i64> {
         let Some(text) = self.options.get("--since") else { return Ok(0) };
         clock::parse(text).ok_or_else(|| "--since 要写成 16:30 或 \"2026-12-18 16:30\" 这样的时间".into())
+    }
+
+    // 要看的日志：带 --prev 是上一次运行的
+    fn log(&self, s: &Service) -> Result<String> {
+        if !self.has("--prev") {
+            return Ok(s.id.clone());
+        }
+        let id = previous(&s.id);
+        if !log_file(&id).exists() {
+            bail!("{} 没有上一次运行的日志", s.name);
+        }
+        Ok(id)
     }
 
     // 把写了的配置项改到服务上
@@ -292,8 +306,9 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
             }
         }
         "logs" => {
-            let args = Args::parse(args, &["-n", "--since"], &["--errors", "-f"])?;
+            let args = Args::parse(args, &["-n", "--since"], &["--errors", "--prev", "-f"])?;
             let s = app.pick(args.word())?;
+            let log = args.log(s)?;
             let (since, errors) = (args.since()?, args.has("--errors"));
             let n = match args.options.get("-n") {
                 Some(n) => n.parse().map_err(|_| format!("行数不对：{n}"))?,
@@ -301,17 +316,18 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
                 None => 40,
             };
             let st = status(s)?;
-            if st.state == State::Running && !st.owned {
+            if st.state == State::Running && !st.owned && !args.has("--prev") {
                 println!("（这个服务不是用 devdesk 启动的，看不到它现在的输出；restart 后就有了）");
             }
-            let pos = logs::print(&s.id, n, errors, since)?;
-            if args.has("-f") {
+            let pos = logs::print(&log, n, errors, since)?;
+            if args.has("-f") && !args.has("--prev") {
                 logs::follow(&s.id, pos, errors)?;
             }
         }
         "errors" => {
-            let args = Args::parse(args, &["--since"], &[])?;
-            let groups = logs::errors(&app.pick(args.word())?.id, args.since()?)?;
+            let args = Args::parse(args, &["--since"], &["--prev"])?;
+            let s = app.pick(args.word())?;
+            let groups = logs::errors(&args.log(s)?, args.since()?)?;
             let time = |at: i64| {
                 let tm = clock::local(at);
                 format!("{:02}-{:02} {:02}:{:02}", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
@@ -324,6 +340,9 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
                 }
             }
             println!("共 {} 条报错", groups.iter().map(|g| g.count).sum::<usize>());
+            if groups.is_empty() && !args.has("--prev") && log_file(&previous(&s.id)).exists() {
+                println!("上一次运行的用 --prev 看");
+            }
         }
         "add" => {
             let args = Args::parse(args, &FIELDS[1..], &[])?;
@@ -356,7 +375,7 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
             }
             app.config.services.retain(|x| x.id != s.id);
             app.config.save()?;
-            for path in [log_file(&s.id), run_file(&s.id)] {
+            for path in [log_file(&s.id), log_file(&previous(&s.id)), run_file(&s.id)] {
                 if path.exists() {
                     fs::remove_file(path)?;
                 }

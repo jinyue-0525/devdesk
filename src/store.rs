@@ -1,4 +1,4 @@
-// 存在 ~/.devdesk 里的东西：config 是项目和服务，run/<id> 是运行记录，logs/<id>.log 是日志
+// 存在 ~/.devdesk 里的东西：config 是项目和服务，run/<id> 是运行记录，logs/<id>.log 是日志，logs/<id>.prev.log 是上一次运行的日志
 use crate::{bail, Result};
 use std::{env, fs, path::{Path, PathBuf}};
 
@@ -37,6 +37,11 @@ fn dir() -> PathBuf {
 
 pub fn log_file(id: &str) -> PathBuf {
     dir().join("logs").join(format!("{id}.log"))
+}
+
+/// 上一次运行的日志用这个 id 读
+pub fn previous(id: &str) -> String {
+    format!("{id}.prev")
 }
 
 pub fn run_file(id: &str) -> PathBuf {

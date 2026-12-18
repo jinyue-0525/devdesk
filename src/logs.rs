@@ -87,7 +87,8 @@ fn records(text: &[u8]) -> Vec<Record<'_>> {
         pos += line.len();
         let last = all.last_mut().unwrap();
         last.text = &text[start..pos];
-        last.error = last.error || is_error(line);
+        // $ 开头的是 devdesk 记下的命令，不算报错
+        last.error = last.error || (!line.starts_with(b"$ ") && is_error(line));
     }
     all
 }
@@ -137,7 +138,14 @@ fn pattern(text: &str) -> String {
     out.chars().take(120).collect()
 }
 
-// 一句话说出是什么错，以及用来合并的特征。有异常的是异常和最里层的 Caused by，没有的是日志消息
+fn clip(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.into(),
+    }
+}
+
+// 一句话说出是什么错（最多 100 字左右），以及用来合并的特征。有异常的是异常和最里层的 Caused by，没有的是日志消息
 fn summary(record: &Record) -> (String, String) {
     let text = String::from_utf8_lossy(record.text);
     let mut lines = text.lines();
@@ -157,8 +165,13 @@ fn summary(record: &Record) -> (String, String) {
     };
     let main = unqualified(main);
     match rest.iter().rev().find_map(|l| l.strip_prefix("Caused by:")).map(unqualified) {
-        Some(cause) => (format!("{main}，根源 {cause}"), pattern(main) + &pattern(cause)),
-        None => (main.into(), pattern(main)),
+        Some(cause) => {
+            let room = 100 - cause.chars().count().min(40);
+            let head = clip(main, room);
+            let cause_text = clip(cause, 100 - main.chars().count().min(room));
+            (format!("{head}，根源 {cause_text}"), pattern(main) + &pattern(cause))
+        }
+        None => (clip(main, 100), pattern(main)),
     }
 }
 

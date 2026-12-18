@@ -27,8 +27,8 @@ devdesk stop <服务>
 devdesk restart <服务>             重启并等它就绪
 devdesk up                         当前项目的服务按顺序全部启动
 devdesk down                       当前项目的服务全部停止
-devdesk logs <服务> [-n 行数] [--errors] [--since 16:30] [-f]
-devdesk errors <服务> [--since 16:30]
+devdesk logs <服务> [-n 行数] [--errors] [--since 16:30] [--prev] [-f]
+devdesk errors <服务> [--since 16:30] [--prev]
                                    有哪几种报错：相同的合并成一行，写明从几点开始、几条、最近一次
 devdesk add <名称> --cmd <启动命令> [--build 构建命令] [--port 端口] [--cwd 目录]
 devdesk set <服务> [--name 名称] [--cmd 启动命令] [--build 构建命令] [--port 端口] [--cwd 目录]
@@ -40,9 +40,9 @@ devdesk project [目录]             把目录添加为项目，默认是当前�
 
 - **构建命令**：每次启动、重启前先运行，如 `mvn package -DskipTests`。构建失败就不启动。
 - **就绪**：配了端口的等端口通了才算，没配端口的撑过 2 秒才算。
-- **报错**：一个异常连同栈帧和 Caused by 算一条。`errors` 按异常内容合并，没有异常的按日志消息合并；只有 token、长编号不同的算同一种，显示的是最近一条的原文。
+- **报错**：一个异常连同栈帧和 Caused by 算一条。`errors` 按异常内容合并，没有异常的按日志消息合并；只有 token、长编号不同的算同一种，显示的是最近一条，最多 100 字左右，全文用 `logs --errors` 看。
 - **时间**：按日志行首写的算，只写了时分秒的按今天算。不带时间的日志用不了 `--since`，`ls` 也不会提示报错。
-- **日志**：每次启动前清空，超过 20MB 时只留最后 2MB。
+- **日志**：每次启动从头记，上一次运行的留一份，`logs` 和 `errors` 加 `--prev` 看。超过 20MB 时只留最后 2MB。
 - **运行环境**：服务用 `zsh -ilc` 启动，用的是登录 shell 里配置的 PATH，不带当前终端的其他环境变量。
 
 ## 文件
@@ -53,7 +53,7 @@ devdesk project [目录]             把目录添加为项目，默认是当前�
 | --- | --- |
 | `config` | 项目和服务，可以直接编辑；服务的先后就是 `up` 的启动顺序 |
 | `run/` | 每个服务的运行记录 |
-| `logs/` | 每个服务的日志 |
+| `logs/` | 每个服务这一次和上一次运行的日志 |
 
 ## 代码
 
