@@ -8,7 +8,8 @@ import { listenMap, notify, processTree } from './system.mjs';
 
 let services = existsSync(SERVICES_FILE) ? JSON.parse(readFileSync(SERVICES_FILE, 'utf8')) : [];
 const save = () => writeFileSync(SERVICES_FILE, JSON.stringify(services, null, 2));
-const CLEAN_EXIT = [0, 'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGHUP'];
+// 被信号结束时，shell 会以 128+信号值退出（130 INT、137 KILL、143 TERM）
+const CLEAN_EXIT = [0, 'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGHUP', 130, 137, 143];
 const LOG_MAX = 20 * 1024 * 1024;
 const LOG_KEEP = 2 * 1024 * 1024;
 const flags = new Map();
@@ -121,7 +122,7 @@ export async function start(s) {
     const f = flag(s.id);
     s.pid = null;
     s.exit = signal || code;
-    if (!f.stopping && !CLEAN_EXIT.includes(s.exit)) notify(`${s.name} 异常退出`, `退出码 ${s.exit}，点开工作台看日志`);
+    if (!f.stopping && Date.now() - (f.stoppedAt || 0) > 15000 && !CLEAN_EXIT.includes(s.exit)) notify(`${s.name} 异常退出`, `退出码 ${s.exit}，点开工作台看日志`);
     f.stopping = false;
     save();
     refresh();
@@ -142,7 +143,9 @@ export async function stop(s) {
   process.kill(target, 'SIGTERM');
   setTimeout(() => alive(st.pid) && process.kill(target, 'SIGKILL'), 8000);
   for (let i = 0; i < 90 && alive(st.pid); i++) await sleep(100);
-  if (!st.owned) f.stopping = false;
+  // 工作台重启前启动的进程收不到退出事件，这里直接清掉停止中的标记
+  f.stopping = false;
+  f.stoppedAt = Date.now();
   await refresh();
 }
 
