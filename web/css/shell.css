@@ -83,16 +83,6 @@
 .row.svc[data-drop="after"]::before { bottom: -1px; }
 .reordering .row.svc { view-transition-name: var(--vt); }
 
-/* 目录树：折叠用网格行高从 1fr 过渡到 0fr，展开收起都有动画 */
-.dir > .row { color: var(--text-2); }
-.dir > .row .i { width: 14px; height: 14px; color: var(--text-3); }
-.dir > .row .chevron { width: 12px; height: 12px; margin-right: -4px; transform: rotate(90deg); transition: transform .25s var(--ease); }
-.dir.closed > .row .chevron { transform: none; }
-.kids { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .26s var(--ease); }
-.dir.closed > .kids { grid-template-rows: 0fr; }
-.kids > div { min-height: 0; margin-left: 14px; padding-left: 5px; border-left: 1px solid var(--line); overflow: hidden; transition: opacity .2s, visibility .26s; }
-.dir.closed > .kids > div { opacity: 0; visibility: hidden; }
-
 /* ---------- 内容卡片 ---------- */
 #main {
   position: relative; display: grid; grid-template-rows: 46px minmax(0, 1fr); min-width: 0; margin: 8px 8px 8px 0; border-radius: 12px; background: var(--panel);

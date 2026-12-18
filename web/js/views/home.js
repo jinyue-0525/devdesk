@@ -35,7 +35,7 @@ function serviceCard(s) {
 const fileRow = (f) => html`
   <a class="row file" href="${href.doc(f.path)}" data-key="${f.path}">
     <span class="file-icon ${typeOf(f)}">${icon(FILE_ICON[typeOf(f)])}</span>
-    <span class="name"><span class="ell">${f.title}</span>${f.dir && html`<small class="ell">${f.dir}</small>`}</span>
+    <span class="name"><span class="ell">${f.title}</span>${f.dir && html`<small class="ell"><bdi>${f.dir}</bdi></small>`}</span>
     ${f.git && html`<span class="git ${f.git}" data-tip="${GIT[f.git].tip}">${GIT[f.git].mark}</span>`}
     <span class="note">${agoTag(f.mtime)}</span>
   </a>`;

@@ -1,6 +1,6 @@
 // 页面状态：改了哪一项，订阅那一项的界面就各自重画一次
 // 会记在浏览器里、下次打开还在的几项，以及它们的默认值
-const SAVED = { project: '', kind: 'spec', follow: true, closed: [], theme: 'system', sideWidth: 300, sideHidden: false, wrap: false };
+const SAVED = { project: '', kind: 'spec', follow: true, theme: 'system', sideWidth: 300, sideHidden: false, wrap: false };
 const storageKey = (key) => `devdesk.${key}`;
 
 export const state = {

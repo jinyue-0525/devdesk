@@ -142,7 +142,8 @@ kbd {
 .row.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 550; }
 .row .name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .row .name.ell { display: block; }
-.row .name small { color: var(--text-3); font-size: 11px; font-weight: 400; line-height: 1.35; }
+/* 名字下面的目录：太长时省略开头，留下离文件最近的几级 */
+.row .name small { color: var(--text-3); font-size: 11px; font-weight: 400; line-height: 1.35; direction: rtl; text-align: left; }
 .row.on .note { font-weight: 400; }
 .row.on .name small { color: color-mix(in srgb, var(--accent-ink) 62%, transparent); }
 .file-icon { display: inline-grid; flex: none; color: var(--text-3); }
