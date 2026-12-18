@@ -16,9 +16,24 @@ macro_rules! bail {
     ($($arg:tt)*) => { return Err(format!($($arg)*).into()) };
 }
 
-const HELP: &str = r#"用法：devdesk <命令> [参数]
+const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等要一直开着的进程），给 AI 助手和人用。
 
-  ls                      列出当前项目的服务（不在项目目录里时列出全部），运行中的最近 5 分钟有报错会标出来
+用它代替在终端后台直接起进程（nohup、&）：
+  - 服务在后台独立运行，终端或 AI 会话退出后照常运行
+  - start、restart 等服务就绪才返回，接着就能测，不用自己轮询端口；失败时打出日志，退出码为 1
+  - 所有会话看到的是同一份服务状态和日志，不会重复启动
+
+常见用法：
+  devdesk ls                                      先看有哪些服务、是不是在跑
+  devdesk add 后端 --cmd "java -jar target/app.jar" --build "mvn package -DskipTests" --port 8080
+                                                  还没有这个服务时，在它的目录里添加
+  devdesk restart 后端                            改完代码，重新构建并重启
+  devdesk errors 后端                             看从几点开始报错
+  devdesk logs 后端 --errors --since 16:30        看那之后的报错内容
+
+用法：devdesk <命令> [参数]
+
+  ls                      列出当前项目的服务（不在项目目录里时列出全部），运行中的最近 15 分钟有报错会标出来
   show <服务>             看服务的状态和配置：目录、构建命令、启动命令、端口、日志文件
   start <服务>            启动并等它就绪（配了构建命令的先构建），失败时打出最后的日志
   stop <服务>             停止
@@ -167,9 +182,9 @@ fn line(s: &Service, st: &Status) -> Result<String> {
         out += &format!("  注意：实际在 {} 端口", ports.join("、"));
     }
     if st.state == State::Running && st.owned {
-        let errors = logs::error_times(&s.id, clock::now_ms() / 1000 - 300)?.len();
+        let errors = logs::error_times(&s.id, clock::now_ms() / 1000 - 900)?.len();
         if errors > 0 {
-            out += &format!("  注意：最近 5 分钟 {errors} 条报错");
+            out += &format!("  注意：最近 15 分钟 {errors} 条报错");
         }
     }
     Ok(out)

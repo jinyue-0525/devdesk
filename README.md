@@ -20,7 +20,7 @@ install -m 755 target/release/devdesk ~/.local/bin/devdesk   # 或者其他在 P
 ## 用法
 
 ```
-devdesk ls                         列出服务，运行中的最近 5 分钟有报错会标出来
+devdesk ls                         列出服务，运行中的最近 15 分钟有报错会标出来
 devdesk show <服务>                看服务的状态和配置
 devdesk start <服务>               启动并等它就绪，失败时打出最后的日志，退出码为 1
 devdesk stop <服务>
