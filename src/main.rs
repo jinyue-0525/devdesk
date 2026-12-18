@@ -28,7 +28,7 @@ const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等
   devdesk add 后端 --cmd "java -jar target/app.jar" --build "mvn package -DskipTests" --port 8080
                                                   还没有这个服务时，在它的目录里添加
   devdesk restart 后端                            改完代码，重新构建并重启
-  devdesk errors 后端                             看从几点开始报错
+  devdesk errors 后端                             看有哪几种报错、从几点开始
   devdesk logs 后端 --errors --since 16:30        看那之后的报错内容
 
 用法：devdesk <命令> [参数]
@@ -44,7 +44,7 @@ const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等
                           看最后 40 行日志；--errors 只看报错，-f 持续输出
                           --since 16:30 从这个时间往后看 200 行，也可以写 "2026-12-18 16:30"
   errors <服务> [--since 时间]
-                          每分钟有几条报错，用来找从几点开始出错
+                          有哪几种报错：相同的合并成一行，写明从几点开始、几条、最近一次
   add <名称> --cmd <启动命令> [--build 构建命令] [--port 端口] [--cwd 目录]
                           添加服务，目录默认是当前目录；构建命令在每次启动前先运行
   set <服务> [--name 名称] [--cmd 启动命令] [--build 构建命令] [--port 端口] [--cwd 目录]
@@ -53,7 +53,7 @@ const HELP: &str = r#"devdesk：管理本机的开发服务（前端、后端等
   project [目录]          把目录添加为项目，默认是当前目录
 
 <服务> 可以写名称、名称的一部分或 id。
-报错数和 --since 按日志行首写的时间算，不带时间的日志统计不了。"#;
+ls 的报错提示和 --since 按日志行首写的时间算，不带时间的日志用不了。"#;
 
 /// 命令后面的参数：普通的词、带值的选项、开关
 struct Args {
@@ -182,7 +182,7 @@ fn line(s: &Service, st: &Status) -> Result<String> {
         out += &format!("  注意：实际在 {} 端口", ports.join("、"));
     }
     if st.state == State::Running && st.owned {
-        let errors = logs::error_times(&s.id, clock::now_ms() / 1000 - 900)?.len();
+        let errors = logs::count_errors(&s.id, clock::now_ms() / 1000 - 900)?;
         if errors > 0 {
             out += &format!("  注意：最近 15 分钟 {errors} 条报错");
         }
@@ -311,12 +311,19 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
         }
         "errors" => {
             let args = Args::parse(args, &["--since"], &[])?;
-            let times = logs::error_times(&app.pick(args.word())?.id, args.since()?)?;
-            for minute in times.chunk_by(|a, b| a / 60 == b / 60) {
-                let tm = clock::local(minute[0]);
-                println!("{:02}-{:02} {:02}:{:02}  {}", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, minute.len());
+            let groups = logs::errors(&app.pick(args.word())?.id, args.since()?)?;
+            let time = |at: i64| {
+                let tm = clock::local(at);
+                format!("{:02}-{:02} {:02}:{:02}", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
+            };
+            for g in &groups {
+                match (g.first, g.last) {
+                    (Some(first), Some(last)) if g.count > 1 => println!("{} 起  {} 条  {}（最近 {}）", time(first), g.count, g.text, time(last)),
+                    (Some(at), _) => println!("{}  1 条  {}", time(at), g.text),
+                    _ => println!("{} 条  {}", g.count, g.text),
+                }
             }
-            println!("共 {} 条报错", times.len());
+            println!("共 {} 条报错", groups.iter().map(|g| g.count).sum::<usize>());
         }
         "add" => {
             let args = Args::parse(args, &FIELDS[1..], &[])?;

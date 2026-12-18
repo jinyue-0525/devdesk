@@ -71,9 +71,9 @@ impl Clock {
         self.hour.1
     }
 
-    /// 行首写的时间（秒），前面可以有级别。认这几种：
+    /// 行首写的时间（秒）和它在哪结束，前面可以有级别。认这几种：
     /// 2026-12-18 17:20:24、2026-12-18T09:20:24.123Z、17:20:24、3:20:12 PM
-    pub fn stamp(&mut self, line: &[u8]) -> Option<i64> {
+    pub fn stamp(&mut self, line: &[u8]) -> Option<(i64, usize)> {
         let mut i = skip(line, level_end(line).unwrap_or(0), b" \t[(]:");
         let mut date = None;
         if matches!(line.get(i + 4), Some(b'-' | b'/')) {
@@ -93,11 +93,12 @@ impl Clock {
         }
         let tail = &line[i..];
         match (date, tail.first()) {
-            (Some((y, m, d)), Some(b'Z')) => return Some(days(y, m, d) * DAY + hour * 3600 + rest),
+            (Some((y, m, d)), Some(b'Z')) => return Some((days(y, m, d) * DAY + hour * 3600 + rest, i + 1)),
             (Some((y, m, d)), Some(sign @ (b'+' | b'-'))) => {
-                if let (Some(h), Some(min)) = (number(tail, 1, 2), number(tail, if tail.get(3) == Some(&b':') { 4 } else { 3 }, 2)) {
+                let minute = if tail.get(3) == Some(&b':') { 4 } else { 3 };
+                if let (Some(h), Some(min)) = (number(tail, 1, 2), number(tail, minute, 2)) {
                     let offset = (h * 60 + min) * if *sign == b'-' { -60 } else { 60 };
-                    return Some(days(y, m, d) * DAY + hour * 3600 + rest - offset);
+                    return Some((days(y, m, d) * DAY + hour * 3600 + rest - offset, i + minute + 2));
                 }
             }
             _ => {}
@@ -105,16 +106,17 @@ impl Clock {
         let half = tail.strip_prefix(b" ").unwrap_or(tail);
         if half.starts_with(b"AM") || half.starts_with(b"PM") {
             hour = hour % 12 + if half[0] == b'P' { 12 } else { 0 };
+            i = line.len() - half.len() + 2;
         }
         let (y, m, d) = date.unwrap_or(self.today);
         let at = self.local_hour((y, m, d, hour)) + rest;
         // 只写了时分秒的按今天算，比现在还晚就是昨天的
-        Some(if date.is_none() && at > self.now + 60 { at - DAY } else { at })
+        Some((if date.is_none() && at > self.now + 60 { at - DAY } else { at }, i))
     }
 }
 
 /// 命令行里写的时间：16:30、16:30:05、2026-12-18 16:30
 pub fn parse(text: &str) -> Option<i64> {
     let full = if text.matches(':').count() == 1 { format!("{text}:00") } else { text.into() };
-    Clock::new().stamp(full.as_bytes())
+    Clock::new().stamp(full.as_bytes()).map(|(at, _)| at)
 }

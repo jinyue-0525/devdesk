@@ -1,6 +1,6 @@
 // 服务日志：分成一条条记录，认出每条的时间和是不是报错。从末尾往前读，够用就停
 use crate::{clock::{level_end, Clock}, store::log_file, Result};
-use std::{fs::{self, File}, io::{self, Write}, os::unix::fs::FileExt, thread, time::Duration};
+use std::{collections::HashMap, fs::{self, File}, io::{self, Write}, os::unix::fs::FileExt, thread, time::Duration};
 
 const MAX: u64 = 20 * 1024 * 1024; // 超过这么大就截短
 const KEEP: u64 = 2 * 1024 * 1024; // 截短后保留最后这么多
@@ -8,8 +8,18 @@ const FIRST: u64 = 128 * 1024; // 先读最后这么多，不够再往前读
 
 struct Record<'a> {
     at: Option<i64>,
+    /// 行首的时间和级别在哪结束
+    head: usize,
     error: bool,
     text: &'a [u8],
+}
+
+/// 合并在一起的相同报错。时间是秒，日志没写时间的是 None
+pub struct Group {
+    pub first: Option<i64>,
+    pub last: Option<i64>,
+    pub count: usize,
+    pub text: String,
 }
 
 /// 去掉颜色等控制符；单独的回车（进度条刷新）当作换行
@@ -65,11 +75,13 @@ fn records(text: &[u8]) -> Vec<Record<'_>> {
     let (mut start, mut pos, mut marked, mut at) = (0, 0, false, None);
     for line in text.split_inclusive(|b| *b == b'\n') {
         let time = clock.stamp(line);
-        let mark = time.is_some() || level_end(line).is_some();
+        let head = time.map_or(0, |(_, end)| end);
+        let level = level_end(&line[head..]);
+        let mark = time.is_some() || level.is_some();
         let follows = line[0].is_ascii_whitespace() || line.starts_with(b"Caused by:");
-        at = time.or(at);
+        at = time.map(|(at, _)| at).or(at);
         if all.is_empty() || mark || line.starts_with(b"$ ") || (!marked && !follows) {
-            all.push(Record { at, error: false, text: &[] });
+            all.push(Record { at, head: head + level.unwrap_or(0), error: false, text: &[] });
             (start, marked) = (pos, mark);
         }
         pos += line.len();
@@ -95,14 +107,94 @@ fn tail(id: &str, size: u64) -> Result<(Vec<u8>, u64, bool)> {
     Ok((clean(&raw[start..]), len, from == 0))
 }
 
-/// 每条报错的时间；since 是从什么时候看起（秒），0 是全部。没写时间的不算
-pub fn error_times(id: &str, since: i64) -> Result<Vec<i64>> {
+// 异常去掉包名：org.a.b.SomeException: x → SomeException: x
+fn unqualified(text: &str) -> &str {
+    let text = text.trim();
+    let name = text.split(':').next().unwrap();
+    match name.rfind('.') {
+        Some(dot) if name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._$".contains(&b)) && name[dot + 1..].starts_with(|c: char| c.is_ascii_uppercase()) => &text[dot + 1..],
+        _ => text,
+    }
+}
+
+// 用来判断是不是同一种错：只看开头一段，忽略 token 这类长串和长数字（编号、时间戳）；短数字可能是端口、状态码，要分开
+fn pattern(text: &str) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || "-_%".contains(c);
+    let mut out = String::new();
+    for part in text.split_inclusive(|c| !word(c)) {
+        let len = part.trim_end_matches(|c| !word(c)).len();
+        if len >= 32 && part.contains(|c: char| c.is_ascii_digit()) {
+            out.push('#');
+            out += &part[len..];
+            continue;
+        }
+        for run in part.split_inclusive(|c: char| !c.is_ascii_digit()) {
+            let digits = run.bytes().take_while(u8::is_ascii_digit).count();
+            out += if digits >= 5 { "#" } else { &run[..digits] };
+            out += &run[digits..];
+        }
+    }
+    out.chars().take(120).collect()
+}
+
+// 一句话说出是什么错，以及用来合并的特征。有异常的是异常和最里层的 Caused by，没有的是日志消息
+fn summary(record: &Record) -> (String, String) {
+    let text = String::from_utf8_lossy(record.text);
+    let mut lines = text.lines();
+    let first = lines.next().unwrap_or("");
+    let rest: Vec<&str> = lines.collect();
+    let thrown = rest.iter().find(|l| !l.starts_with(char::is_whitespace) && !l.starts_with("Caused by:") && is_error(l.as_bytes()));
+    let main = if let Some(thrown) = thrown {
+        thrown
+    } else if let Some(message) = rest.first().and_then(|l| l.trim_start().strip_prefix("- ")) {
+        // 有的日志格式把消息写在第二行
+        message
+    } else {
+        let message = first.get(record.head..).unwrap_or(first).trim_start_matches([' ', ']', ':']);
+        // 前面的线程名和类名不要
+        let split = if record.head > 0 { message.split_once(" - ").or(message.split_once(" : ")) } else { None };
+        split.map_or(message, |(_, message)| message)
+    };
+    let main = unqualified(main);
+    match rest.iter().rev().find_map(|l| l.strip_prefix("Caused by:")).map(unqualified) {
+        Some(cause) => (format!("{main}，根源 {cause}"), pattern(main) + &pattern(cause)),
+        None => (main.into(), pattern(main)),
+    }
+}
+
+/// 报错合并成几种，按第一次出现的先后排；since 是从什么时候看起（秒），0 是全部
+pub fn errors(id: &str, since: i64) -> Result<Vec<Group>> {
+    scan(id, since, |all| {
+        let mut groups: Vec<Group> = Vec::new();
+        let mut index = HashMap::new();
+        for record in all.iter().filter(|r| r.error && (since == 0 || r.at.is_some_and(|at| at >= since))) {
+            let (text, key) = summary(record);
+            let i = *index.entry(key).or_insert_with(|| {
+                groups.push(Group { first: record.at, last: None, count: 0, text: String::new() });
+                groups.len() - 1
+            });
+            let group = &mut groups[i];
+            group.last = record.at;
+            group.count += 1;
+            group.text = text;
+        }
+        groups
+    })
+}
+
+/// 从 since（秒）到现在有几条报错。没写时间的不算
+pub fn count_errors(id: &str, since: i64) -> Result<usize> {
+    scan(id, since, |all| all.iter().filter(|r| r.error && r.at.is_some_and(|at| at >= since)).count())
+}
+
+// 读出的记录至少从 since 开始，交给 f；0 是整个文件
+fn scan<T>(id: &str, since: i64, f: impl FnOnce(&[Record]) -> T) -> Result<T> {
     let mut size = if since == 0 { u64::MAX } else { FIRST };
     loop {
         let (text, _, whole) = tail(id, size)?;
         let all = records(&text);
         if whole || all.iter().find_map(|r| r.at).is_some_and(|at| at < since) {
-            return Ok(all.iter().filter(|r| r.error).filter_map(|r| r.at).filter(|at| *at >= since).collect());
+            return Ok(f(&all));
         }
         size *= 4;
     }
