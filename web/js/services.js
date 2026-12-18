@@ -24,7 +24,7 @@ export function drawServices() {
     S.services.map((s) => {
       const st = s.status.state;
       const on = S.view?.type === 'svc' && S.view.id === s.id;
-      const sub = st === 'starting' ? `启动中 ${duration(Date.now() - s.status.since)}` : st === 'queued' ? '排队等待启动' : st === 'failed' ? `异常退出 ${s.exit}` : s.port ? `localhost:${s.port}` : '';
+      const sub = s.status.wrongPort ? `实际端口 ${s.status.ports.join('、')}` : st === 'starting' ? `启动中 ${duration(Date.now() - s.status.since)}` : st === 'queued' ? '排队等待启动' : st === 'failed' ? `异常退出 ${s.exit}` : s.port ? `localhost:${s.port}` : '';
       return `<a class="row svc-row${on ? ' on' : ''}" href="${svcHash(s.id)}">
         <span class="status ${st}"></span>
         <span class="n"><b class="ell">${esc(s.name)}</b>${sub ? `<span class="port mono">${esc(sub)}</span>` : ''}</span>
@@ -183,6 +183,7 @@ export function drawServiceHead() {
   const [label, pill] = STATE[st];
   $('bar').innerHTML = `<div class="crumb">${ic('server')}<b class="ell">${esc(s.name)}</b></div>
     <span class="pill ${pill}"><span class="status ${st}"></span>${label}${st === 'failed' ? ` ${esc(s.exit)}` : ''}${s.status.pid && !s.status.owned ? ' · 外部启动' : ''}</span>
+    ${s.status.wrongPort ? `<span class="pill warn" title="配置的端口是 ${s.port}">${ic('triangle-alert', 'xs')}实际在 ${s.status.ports.join('、')} 端口</span>` : ''}
     ${busy(st)
       ? `<button class="btn" data-a="restart" data-id="${s.id}">${ic('rotate-cw')}重启</button><button class="btn danger" data-a="stop" data-id="${s.id}">${ic('square')}停止</button>`
       : `<button class="btn primary" data-a="start" data-id="${s.id}">${ic('play')}启动</button>`}

@@ -4,7 +4,7 @@ import { closeSync, existsSync, openSync, readSync, statSync, unwatchFile, watch
 import { join } from 'node:path';
 import { HOME, LOG_DIR, SERVICES_FILE } from './config.mjs';
 import { push, watching } from './events.mjs';
-import { listenMap, notify } from './system.mjs';
+import { listenMap, notify, processTree } from './system.mjs';
 
 let services = existsSync(SERVICES_FILE) ? JSON.parse(readFileSync(SERVICES_FILE, 'utf8')) : [];
 const save = () => writeFileSync(SERVICES_FILE, JSON.stringify(services, null, 2));
@@ -30,13 +30,23 @@ function alive(pid) {
   }
 }
 
-function compute(s, ports) {
+// 服务进程及其子进程实际在监听的端口
+function ownPorts(pid, ports, tree) {
+  const mine = new Set([pid]);
+  for (const p of mine) for (const c of tree.get(p) || []) mine.add(c);
+  return [...ports].filter(([, owner]) => mine.has(owner)).map(([port]) => port).sort((a, b) => a - b);
+}
+
+function compute(s, ports, tree) {
   const f = flag(s.id);
   const listener = s.port ? ports.get(s.port) : null;
   if (alive(s.pid)) {
     if (f.stopping) return { state: 'stopping', pid: s.pid, owned: true };
-    if (s.port && !listener) return { state: 'starting', pid: s.pid, owned: true, since: s.startedAt };
-    return { state: 'running', pid: s.pid, owned: true, since: s.startedAt, ready: s.readyAt };
+    const own = ownPorts(s.pid, ports, tree);
+    const base = { pid: s.pid, owned: true, since: s.startedAt, ports: own };
+    // 进程已经在监听端口，但不是配置的那个：算就绪，同时提示端口不对
+    if (s.port && !listener && !own.length) return { state: 'starting', ...base };
+    return { state: 'running', ...base, ready: s.readyAt, wrongPort: Boolean(s.port && !own.includes(s.port)) };
   }
   if (listener) return { state: 'running', pid: listener, owned: false };
   if (f.queued) return { state: 'queued' };
@@ -45,10 +55,10 @@ function compute(s, ports) {
 
 // 统一查一次端口，算出所有服务的状态；有变化就推给页面
 export async function refresh() {
-  const ports = await listenMap();
+  const [ports, tree] = await Promise.all([listenMap(), processTree()]);
   const next = new Map();
   for (const s of services) {
-    const st = compute(s, ports);
+    const st = compute(s, ports, tree);
     const prev = statuses.get(s.id);
     if (prev?.state === 'starting' && st.state === 'running' && st.owned) {
       s.readyAt = Date.now();
@@ -122,7 +132,7 @@ export async function start(s) {
 }
 
 export async function stop(s) {
-  const st = statuses.get(s.id) || compute(s, await listenMap());
+  const st = statuses.get(s.id) || compute(s, await listenMap(), await processTree());
   flag(s.id).queued = false;
   if (!st.pid) return refresh();
   const f = flag(s.id);

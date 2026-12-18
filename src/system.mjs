@@ -60,6 +60,19 @@ export async function listenMap() {
   return map;
 }
 
+// 进程树：父进程号 → 子进程号列表
+export async function processTree() {
+  const { stdout } = await run('ps', ['-A', '-o', 'pid=,ppid=']);
+  const tree = new Map();
+  for (const line of stdout.split('\n')) {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+    if (!pid) continue;
+    if (!tree.has(ppid)) tree.set(ppid, []);
+    tree.get(ppid).push(pid);
+  }
+  return tree;
+}
+
 // 本机正在监听端口、且目录在用户目录下的进程（用来快速添加服务）
 export async function listening() {
   const ports = await listenMap();

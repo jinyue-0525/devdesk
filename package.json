@@ -5,6 +5,9 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "devdesk": "bin/devdesk.mjs"
+  },
   "scripts": {
     "start": "node server.mjs",
     "install-agent": "node scripts/agent.mjs install",
