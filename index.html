@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>本地工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%2310b981%22/%3E%3Cstop offset=%221%22 stop-color=%22%230ea5e9%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22url(%23g)%22/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f4f5f7; --rail: #eceef2; --panel: rgba(255, 255, 255, .72); --surface: #ffffff; --raised: #ffffff;
+    --text: #15181d; --muted: #646b76; --faint: #9aa1ab; --line: rgba(15, 23, 42, .08); --line-strong: rgba(15, 23, 42, .14);
+    --hover: rgba(15, 23, 42, .05); --active: rgba(16, 185, 129, .10);
+    --accent: #0f9d74; --accent-2: #0ea5e9; --accent-text: #0b7a5a; --grad: linear-gradient(135deg, #10b981, #0ea5e9);
+    --ok: #10b981; --bad: #ef4444; --warn: #f59e0b; --fresh: #f59e0b;
+    --code: #f3f4f6; --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06); --shadow: 0 8px 28px -6px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .06);
+    --radius: 10px; --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0f12; --rail: #0a0c0e; --panel: rgba(20, 23, 27, .78); --surface: #14171b; --raised: #1a1e23;
+      --text: #e7eaee; --muted: #9aa2ad; --faint: #646c77; --line: rgba(255, 255, 255, .07); --line-strong: rgba(255, 255, 255, .12);
+      --hover: rgba(255, 255, 255, .05); --active: rgba(16, 185, 129, .14); --accent-text: #34d399;
+      --code: #1d2126; --shadow: 0 12px 36px -8px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .35);
+    }
+    .doc img, .imgview img { background: #f8fafc; border-radius: 8px; padding: 6px; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; grid-template-columns: 228px 304px 1fr; overflow: hidden; color: var(--text); background: var(--bg);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.empty { grid-template-columns: 228px 1fr; }
+  body.empty #side { display: none; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; text-decoration: none; }
+  ::selection { background: rgba(16, 185, 129, .25); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .mono { font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace; }
+  .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rtl { direction: rtl; text-align: left; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.sm { width: 14px; height: 14px; }
+  svg.i.xs { width: 12px; height: 12px; }
+  svg.i.lg { width: 20px; height: 20px; }
+  .spin { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 通用控件 */
+  .btn {
+    position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border: 1px solid var(--line-strong);
+    border-radius: 8px; background: var(--raised); box-shadow: var(--shadow-sm); font-size: 13px; font-weight: 500; white-space: nowrap;
+    transition: background .15s, border-color .15s, transform .1s, box-shadow .15s, opacity .15s;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--line-strong); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--grad); color: #fff; box-shadow: 0 4px 14px -4px rgba(16, 185, 129, .55); }
+  .btn.primary:hover { filter: brightness(1.06); box-shadow: 0 6px 18px -4px rgba(16, 185, 129, .6); }
+  .btn.danger { color: var(--bad); }
+  .btn.danger:hover { background: rgba(239, 68, 68, .08); border-color: rgba(239, 68, 68, .3); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .ibtn {
+    width: 28px; height: 28px; display: inline-grid; place-items: center; flex: none; border: 0; border-radius: 7px; background: none; color: var(--muted);
+    transition: background .15s, color .15s, transform .1s;
+  }
+  .ibtn:hover { background: var(--hover); color: var(--text); }
+  .ibtn:active { transform: scale(.9); }
+  .kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; font-size: 11px; color: var(--muted); background: var(--surface); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; background: var(--code); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .pill.ok { background: rgba(16, 185, 129, .12); color: var(--accent-text); }
+  .pill.bad { background: rgba(239, 68, 68, .12); color: var(--bad); }
+  .pill.warn { background: rgba(245, 158, 11, .14); color: #b45309; }
+  .fresh { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--fresh); box-shadow: 0 0 0 3px rgba(245, 158, 11, .18); animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0); } }
+
+  .status { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .status.running { background: var(--ok); }
+  .status.running::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--ok); opacity: 0; animation: ping 1.8s var(--ease) infinite; }
+  .status.stopping { background: var(--warn); animation: blink 1s infinite; }
+  .status.failed { background: var(--bad); }
+  @keyframes ping { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
+  @keyframes blink { 50% { opacity: .35; } }
+
+  /* 项目栏 */
+  #rail { display: flex; flex-direction: column; min-height: 0; background: var(--rail); border-right: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
+  .logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--grad); color: #fff; box-shadow: 0 6px 16px -6px rgba(14, 165, 233, .7); }
+  .brand b { font-size: 14px; letter-spacing: .01em; }
+  .brand small { display: block; font-size: 11px; color: var(--faint); line-height: 1.2; }
+  #open-cmd {
+    display: flex; align-items: center; gap: 8px; margin: 2px 12px 12px; height: 34px; padding: 0 8px 0 10px; border: 1px solid var(--line-strong);
+    border-radius: 9px; background: var(--surface); color: var(--faint); font-size: 13px; box-shadow: var(--shadow-sm); transition: border-color .15s, box-shadow .15s;
+  }
+  #open-cmd:hover { border-color: rgba(16, 185, 129, .45); box-shadow: 0 0 0 3px rgba(16, 185, 129, .1); }
+  #open-cmd span:first-of-type { flex: 1; text-align: left; }
+  .rail-label { padding: 6px 18px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--faint); }
+  #projects { flex: 1; overflow: auto; padding: 0 10px; }
+  .proj {
+    position: relative; display: flex; align-items: center; gap: 10px; height: 40px; margin-bottom: 2px; padding: 0 6px 0 8px; border-radius: 9px; cursor: pointer;
+    transition: background .15s;
+  }
+  .proj:hover { background: var(--hover); }
+  .proj.on { background: var(--surface); box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line); }
+  .proj.on::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--grad); }
+  .avatar { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: #fff; font-size: 12px; font-weight: 700; text-shadow: 0 1px 1px rgba(0, 0, 0, .15); }
+  .proj .n { flex: 1; font-weight: 500; }
+  .proj.on .n { font-weight: 600; }
+  .proj .ibtn { width: 24px; height: 24px; opacity: 0; transition: opacity .15s; }
+  .proj:hover .ibtn { opacity: 1; }
+  #add-project { margin: 10px 12px 14px; justify-content: center; border-style: dashed; background: transparent; box-shadow: none; color: var(--muted); }
+  #add-project:hover { color: var(--accent-text); border-color: rgba(16, 185, 129, .5); background: rgba(16, 185, 129, .05); }
+
+  /* 侧栏 */
+  #side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(20px); }
+  #side header { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  .ph { display: flex; align-items: center; gap: 10px; }
+  .ph .avatar { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
+  .ph h1 { margin: 0; font-size: 15px; line-height: 1.3; }
+  .ph .path { font-size: 11.5px; color: var(--faint); }
+  .search { position: relative; display: block; margin-top: 12px; }
+  .search svg { position: absolute; left: 10px; top: 9px; color: var(--faint); }
+  .search input {
+    width: 100%; height: 32px; padding: 0 10px 0 32px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); outline: none; font-size: 13px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .search input:focus { border-color: rgba(16, 185, 129, .6); box-shadow: 0 0 0 3px rgba(16, 185, 129, .12); }
+  #side .scroll { flex: 1; overflow: auto; padding: 6px 0 28px; }
+  .sec { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px 0 16px; margin-top: 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+  .sec .grow { flex: 1; }
+  .count { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 11px; }
+  .sub { display: flex; align-items: center; gap: 6px; padding: 10px 16px 4px; font-size: 11px; font-weight: 500; color: var(--faint); }
+  .switch { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  .switch .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line-strong); transition: background .2s; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .2s var(--ease); }
+  .switch.on { color: var(--accent-text); }
+  .switch.on .track { background: var(--ok); }
+  .switch.on .track::after { transform: translateX(11px); }
+  .seg { position: relative; display: flex; margin: 4px 14px 6px; padding: 3px; border-radius: 9px; background: var(--hover); }
+  .seg .thumb { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--surface); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); transition: left .25s var(--ease), width .25s var(--ease); }
+  .seg button { position: relative; z-index: 1; flex: 1; height: 24px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 500; transition: color .2s; }
+  .seg button.on { color: var(--text); }
+  .row {
+    position: relative; display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 1px 8px; padding: 4px 8px; border-radius: 8px;
+    transition: background .12s;
+  }
+  .row:hover { background: var(--hover); }
+  .row.on { background: var(--active); }
+  .row.on::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2.5px; border-radius: 3px; background: var(--ok); }
+  .row .n { flex: 1; min-width: 0; }
+  .row .t { flex: none; font-size: 11px; color: var(--faint); }
+  .row .d { display: block; font-size: 11px; line-height: 1.35; color: var(--faint); }
+  .row .ibtn { width: 26px; height: 26px; }
+  .svc-row { min-height: 40px; }
+  .svc-row .n b { display: block; font-weight: 500; }
+  .svc-row .port { display: block; font-size: 11px; color: var(--faint); }
+  .svc-row .ibtn { opacity: .7; }
+  .svc-row:hover .ibtn { opacity: 1; }
+  .svc-row .ibtn.go { color: var(--accent-text); }
+  .svc-row .ibtn.halt { color: var(--bad); }
+  .ft { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; }
+  .ft.spec { color: #0f9d74; background: rgba(16, 185, 129, .12); }
+  .ft.md { color: #3b82f6; background: rgba(59, 130, 246, .12); }
+  .ft.image { color: #a855f7; background: rgba(168, 85, 247, .12); }
+  .ft.pdf { color: #ef4444; background: rgba(239, 68, 68, .12); }
+  .ft.html { color: #f97316; background: rgba(249, 115, 22, .12); }
+  .dir { min-height: 28px; color: var(--muted); font-size: 12.5px; cursor: pointer; user-select: none; }
+  .dir .chev { transition: transform .2s var(--ease); color: var(--faint); }
+  .dir:not(.closed) .chev { transform: rotate(90deg); }
+  .dir .fold { color: #eab308; }
+  .kids { overflow: hidden; animation: open .22s var(--ease); }
+  @keyframes open { from { opacity: 0; transform: translateY(-4px); } }
+  .none { display: flex; align-items: center; gap: 8px; margin: 2px 16px; padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: 8px; font-size: 12px; color: var(--faint); }
+
+  /* 主区 */
+  #main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+  #bar {
+    position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 20px 0 24px;
+    border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(16px) saturate(1.4);
+  }
+  #bar:empty { display: none; }
+  .crumb { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+  .crumb span { white-space: nowrap; }
+  .crumb .chev { color: var(--faint); }
+  .crumb b { color: var(--text); font-weight: 600; }
+  .crumb .hide { overflow: hidden; text-overflow: ellipsis; direction: rtl; min-width: 0; }
+  #content { flex: 1; min-height: 0; overflow: auto; display: flex; scroll-behavior: smooth; }
+  .enter { animation: enter .28s var(--ease); }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+  .flash { animation: flash 1.4s ease-out; }
+  @keyframes flash { 0% { box-shadow: inset 0 3px 0 var(--fresh); } 100% { box-shadow: inset 0 3px 0 transparent; } }
+  #content iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+  .imgview { flex: 1; display: grid; place-items: center; padding: 40px; background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
+  .imgview img { max-width: 100%; border-radius: 8px; box-shadow: var(--shadow); }
+
+  .docwrap { flex: 1; display: flex; justify-content: center; gap: 40px; padding: 0 32px; min-width: 0; }
+  .doc { flex: 1; max-width: 860px; min-width: 0; padding: 40px 8px 120px; font-size: 15px; line-height: 1.8; }
+  .doc > :first-child { margin-top: 0; }
+  .doc h1 { margin: 0 0 22px; font-size: 30px; line-height: 1.25; letter-spacing: -.01em; }
+  .doc h2 { margin: 44px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 21px; letter-spacing: -.005em; scroll-margin-top: 20px; }
+  .doc h3 { margin: 30px 0 8px; font-size: 16.5px; scroll-margin-top: 20px; }
+  .doc a { color: var(--accent-text); text-decoration: underline; text-decoration-color: rgba(16, 185, 129, .35); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+  .doc a:hover { text-decoration-color: currentColor; }
+  .doc code { padding: 2px 6px; border-radius: 5px; background: var(--code); font: 12.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace; }
+  .doc pre { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--code); overflow: auto; }
+  .doc pre code { padding: 0; background: none; }
+  .doc table { display: block; overflow: auto; margin: 16px 0; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 13.5px; }
+  .doc th, .doc td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .doc tr:last-child td { border-bottom: 0; }
+  .doc th { background: var(--code); font-weight: 600; }
+  .doc img { max-width: 100%; border-radius: 8px; }
+  .doc blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--ok); border-radius: 0 8px 8px 0; background: var(--active); color: var(--muted); }
+  .doc ul, .doc ol { padding-left: 22px; }
+  .doc li::marker { color: var(--faint); }
+  .doc hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+  .toc { position: sticky; top: 0; align-self: flex-start; flex: none; width: 220px; padding: 44px 0 40px; font-size: 12.5px; }
+  .toc .sub { padding: 0 0 8px 12px; }
+  .toc a { display: block; padding: 4px 12px; border-left: 2px solid var(--line); color: var(--muted); line-height: 1.45; transition: color .15s, border-color .15s; }
+  .toc a.h3 { padding-left: 24px; font-size: 12px; }
+  .toc a:hover { color: var(--text); }
+  .toc a.on { color: var(--accent-text); border-color: var(--ok); font-weight: 500; }
+  @media (max-width: 1380px) { .toc { display: none; } }
+
+  .skeleton { flex: 1; max-width: 860px; margin: 0 auto; padding: 44px 40px; }
+  .skeleton i { display: block; height: 14px; margin-bottom: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--hover) 25%, var(--line-strong) 37%, var(--hover) 63%); background-size: 400% 100%; animation: shimmer 1.3s ease infinite; }
+  .skeleton i:first-child { width: 45%; height: 26px; margin-bottom: 26px; }
+  @keyframes shimmer { from { background-position: 100% 50%; } to { background-position: 0 50%; } }
+
+  .welcome { margin: auto; max-width: 420px; padding: 40px; text-align: center; }
+  .welcome .logo { width: 64px; height: 64px; margin: 0 auto 20px; border-radius: 18px; box-shadow: 0 16px 40px -12px rgba(14, 165, 233, .7); animation: float 4s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  .welcome h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -.01em; }
+  .welcome p { margin: 0 0 24px; color: var(--muted); }
+
+  /* 服务详情 */
+  .svc { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 24px 28px 28px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); box-shadow: var(--shadow-sm); }
+  .card .k { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; color: var(--faint); }
+  .card .v { font-size: 13px; word-break: break-all; }
+  .card .v a { color: var(--accent-text); }
+  .card.wide { grid-column: 1 / -1; }
+  .term { flex: 1; min-height: 260px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #1f252c; border-radius: 12px; background: #0b0e11; box-shadow: var(--shadow); }
+  .term header { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 14px; border-bottom: 1px solid #1c2228; background: #0f1317; color: #8b949e; font-size: 12px; }
+  .term header .lights { display: flex; gap: 6px; margin-right: 6px; }
+  .term header .lights i { width: 10px; height: 10px; border-radius: 50%; background: #2a3038; }
+  .term header .lights i:nth-child(1) { background: #ff5f57; } .term header .lights i:nth-child(2) { background: #febc2e; } .term header .lights i:nth-child(3) { background: #28c840; }
+  .term header .grow { flex: 1; }
+  .term header .ibtn { color: #8b949e; width: 26px; height: 26px; }
+  .term header .ibtn:hover { background: rgba(255, 255, 255, .06); color: #e6edf3; }
+  .term header .ibtn.on { color: #34d399; }
+  .term pre { flex: 1; min-height: 0; margin: 0; padding: 12px 16px; overflow: auto; color: #d1d7dd; font: 12px/1.6 "SF Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  .term pre .hint { color: #6e7681; }
+  .term pre .err { color: #ff7b72; } .term pre .warn { color: #e3b341; }
+
+  /* 表单 */
+  .formwrap { flex: 1; padding: 28px; }
+  .formcard { max-width: 720px; padding: 22px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); box-shadow: var(--shadow-sm); }
+  .field { margin-bottom: 14px; }
+  .field label { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .field input {
+    width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus { border-color: rgba(16, 185, 129, .6); box-shadow: 0 0 0 3px rgba(16, 185, 129, .12); }
+  .grid2 { display: grid; grid-template-columns: 1fr 160px; gap: 12px; }
+  .ops { display: flex; gap: 8px; margin-top: 6px; }
+  .procs { max-width: 720px; margin-top: 22px; }
+  .procs .sub { padding: 0 0 8px; }
+  .proc {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised);
+    cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .proc:hover { border-color: rgba(16, 185, 129, .45); box-shadow: 0 0 0 3px rgba(16, 185, 129, .08); transform: translateY(-1px); }
+  .proc .n { flex: 1; min-width: 0; }
+  .proc .n small { display: block; font-size: 11.5px; color: var(--faint); }
+
+  /* 命令面板、对话框、提示 */
+  .overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh; background: rgba(10, 12, 16, .35); backdrop-filter: blur(3px); animation: fade .15s ease; }
+  .overlay.center { align-items: center; padding-top: 0; }
+  @keyframes fade { from { opacity: 0; } }
+  .palette, .dialog { width: min(620px, calc(100vw - 40px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--raised); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45); animation: pop .2s var(--ease); }
+  @keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+  .palette .in { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+  .palette input { flex: 1; height: 52px; border: 0; outline: none; background: none; font-size: 15px; }
+  .palette .list { max-height: 52vh; overflow: auto; padding: 6px; }
+  .palette .item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .palette .item.on { background: var(--active); }
+  .palette .item .n { flex: 1; min-width: 0; }
+  .palette .item small { display: block; font-size: 11.5px; color: var(--faint); }
+  .palette .group { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--faint); }
+  .palette footer { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--faint); }
+  .palette footer span { display: inline-flex; align-items: center; gap: 5px; }
+  .dialog { width: min(420px, calc(100vw - 40px)); padding: 22px 22px 18px; }
+  .dialog .ic { width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: rgba(239, 68, 68, .12); color: var(--bad); }
+  .dialog h3 { margin: 0 0 6px; font-size: 16px; }
+  .dialog p { margin: 0 0 20px; color: var(--muted); font-size: 13.5px; }
+  .dialog .ops { justify-content: flex-end; }
+  #toasts { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    display: flex; align-items: center; gap: 10px; min-width: 260px; max-width: 420px; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 11px;
+    background: var(--raised); box-shadow: var(--shadow); font-size: 13px; animation: slide .3s var(--ease);
+  }
+  .toast.out { animation: slideout .25s ease forwards; }
+  .toast .ok { color: var(--ok); } .toast .bad { color: var(--bad); }
+  @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes slideout { to { opacity: 0; transform: translateX(24px); } }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+</style>
+</head>
+<body>
+<nav id="rail">
+  <div class="brand">
+    <div class="logo"><svg class="i"><use href="/icons.svg#layers"/></svg></div>
+    <div><b>本地工作台</b><small>Local Workbench</small></div>
+  </div>
+  <button id="open-cmd"><svg class="i sm"><use href="/icons.svg#search"/></svg><span>搜索</span><span class="kbd">⌘</span><span class="kbd">K</span></button>
+  <div class="rail-label">项目</div>
+  <div id="projects"></div>
+  <button class="btn" id="add-project"><svg class="i sm"><use href="/icons.svg#folder-plus"/></svg>添加项目</button>
+</nav>
+
+<aside id="side">
+  <header>
+    <div class="ph"><span class="avatar" id="p-avatar"></span><div style="min-width:0;flex:1"><h1 class="ell" id="p-name"></h1><div class="path ell rtl" id="p-path"></div></div></div>
+    <label class="search"><svg class="i sm"><use href="/icons.svg#search"/></svg><input id="q" placeholder="筛选文档" autocomplete="off"></label>
+  </header>
+  <div class="scroll">
+    <div class="sec"><svg class="i sm"><use href="/icons.svg#server"/></svg><span>服务</span><span class="count" id="svc-count">0</span><span class="grow"></span><a class="ibtn" href="#new" title="添加服务"><svg class="i sm"><use href="/icons.svg#plus"/></svg></a></div>
+    <div id="svc-list"></div>
+    <div class="sec"><svg class="i sm"><use href="/icons.svg#book-open"/></svg><span>文档</span><span class="count" id="doc-count">0</span><span class="grow"></span><button class="switch" id="follow" title="文件改动时自动打开">跟随<span class="track"></span></button></div>
+    <div class="seg" id="kinds"><span class="thumb"></span></div>
+    <div id="docs"></div>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="bar"></div>
+  <div id="content"></div>
+</main>
+<div id="toasts"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const home = (p) => p.replace(/^\/Users\/[^/]+\//, '~/');
+const ic = (name, cls = 'sm') => `<svg class="i ${cls}"><use href="/icons.svg#${name}"/></svg>`;
+const api = (url, opts = {}) =>
+  fetch(url, { ...opts, headers: { 'X-Devdesk': '1', 'Content-Type': 'application/json' } }).then(async (r) => {
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d;
+  });
+const post = (url, body) => api(url, { method: 'POST', body: body && JSON.stringify(body) });
+const KINDS = [['spec', '规格'], ['md', '文档'], ['image', '图片'], ['pdf', 'PDF'], ['html', 'HTML']];
+const FILE_ICON = { spec: 'scroll-text', md: 'file-text', image: 'image', pdf: 'file-type', html: 'file-code-2' };
+
+function ago(ms) {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return '刚刚';
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)} 天前`;
+  return new Date(ms).toLocaleDateString();
+}
+
+// 按名字生成固定的渐变色头像
+function avatar(name) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  const letter = name.replace(/^yx[-_]/i, '').slice(0, 1).toUpperCase();
+  return { letter, style: `background:linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 75% 48%))` };
+}
+
+function transition(fn) {
+  if (document.startViewTransition) document.startViewTransition(fn);
+  else fn();
+}
+
+// ---------------- 提示与对话框 ----------------
+function toast(msg, type = 'ok') {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<span class="${type}">${ic(type === 'ok' ? 'circle-check' : 'circle-alert', '')}</span><span>${esc(msg)}</span>`;
+  $('toasts').append(el);
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 260);
+  }, type === 'ok' ? 2600 : 5000);
+}
+
+function confirmBox(title, text, okText = '确定') {
+  return new Promise((resolve) => {
+    const o = document.createElement('div');
+    o.className = 'overlay center';
+    o.innerHTML = `<div class="dialog"><div class="ic">${ic('triangle-alert', 'lg')}</div><h3>${esc(title)}</h3><p>${esc(text)}</p>
+      <div class="ops"><button class="btn" data-v="0">取消</button><button class="btn danger" data-v="1">${esc(okText)}</button></div></div>`;
+    const done = (v) => {
+      o.remove();
+      document.removeEventListener('keydown', key);
+      resolve(v);
+    };
+    const key = (e) => e.key === 'Escape' && done(false);
+    o.addEventListener('click', (e) => {
+      if (e.target === o) done(false);
+      if (e.target.dataset.v) done(e.target.dataset.v === '1');
+    });
+    document.addEventListener('keydown', key);
+    document.body.append(o);
+    o.querySelector('[data-v="1"]').focus();
+  });
+}
+
+// ---------------- 状态 ----------------
+const S = {
+  projects: [],
+  project: localStorage.getItem('dd-project') || '',
+  files: [],
+  services: [],
+  kind: localStorage.getItem('dd-kind') || 'spec',
+  follow: localStorage.getItem('dd-follow') !== '0',
+  closed: new Set(JSON.parse(localStorage.getItem('dd-closed') || '[]')),
+  changed: new Set(),
+  view: null,
+};
+
+const inProject = (path) => Boolean(S.project) && (path === S.project || path.startsWith(`${S.project}/`));
+const projectOf = (path) => S.projects.find((p) => path.startsWith(`${p.path}/`));
+const matchKind = (f) => (S.kind === 'spec' ? f.spec : f.kind === S.kind);
+const fileHash = (path) => `#d:${encodeURIComponent(path)}`;
+const svcHash = (id) => `#s:${id}`;
+const fileType = (f) => (f.spec ? 'spec' : f.kind);
+
+function svcState(s) {
+  if (s.status.state === 'stopped' && s.exit != null && ![0, 'SIGTERM', 'SIGKILL', 'SIGINT'].includes(s.exit)) return 'failed';
+  return s.status.state;
+}
+
+// ---------------- 项目 ----------------
+function drawProjects() {
+  document.body.classList.toggle('empty', !S.projects.length);
+  $('projects').innerHTML = S.projects
+    .map((p) => {
+      const a = avatar(p.name);
+      return `<div class="proj${p.path === S.project ? ' on' : ''}" data-path="${esc(p.path)}" title="${esc(home(p.path))}">
+        <span class="avatar" style="${a.style}">${esc(a.letter)}</span>
+        <span class="n ell">${esc(p.name)}</span>
+        ${S.changed.has(p.path) ? '<i class="fresh"></i>' : ''}
+        <button class="ibtn" data-rm="${esc(p.path)}" title="从工作台移除">${ic('x')}</button>
+      </div>`;
+    })
+    .join('');
+  const cur = S.projects.find((p) => p.path === S.project);
+  if (!cur) return;
+  const a = avatar(cur.name);
+  $('p-avatar').style = a.style;
+  $('p-avatar').textContent = a.letter;
+  $('p-name').textContent = cur.name;
+  $('p-path').innerHTML = `<bdi>${esc(home(cur.path))}</bdi>`;
+}
+
+async function loadProjects() {
+  S.projects = await api('/api/projects');
+  if (!S.projects.some((p) => p.path === S.project)) S.project = S.projects[0]?.path || '';
+  localStorage.setItem('dd-project', S.project);
+  drawProjects();
+}
+
+async function selectProject(path, keepView) {
+  S.project = path;
+  localStorage.setItem('dd-project', path);
+  S.changed.delete(path);
+  $('q').value = '';
+  await Promise.all([loadFiles(false), loadServices(false)]);
+  transition(() => {
+    drawProjects();
+    drawDocs();
+    drawServices();
+  });
+  if (keepView) return;
+  const first = S.files.find(matchKind);
+  if (first) location.hash = fileHash(first.path);
+  else {
+    history.replaceState(null, '', location.pathname);
+    show();
+  }
+}
+
+$('projects').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) {
+    const name = rm.dataset.rm.split('/').pop();
+    if (!(await confirmBox(`移除「${name}」？`, '只是从工作台移除，项目文件不会受影响，之后可以重新添加。', '移除'))) return;
+    await api(`/api/projects?path=${encodeURIComponent(rm.dataset.rm)}`, { method: 'DELETE' });
+    await loadProjects();
+    toast(`已移除 ${name}`);
+    return selectProject(S.project);
+  }
+  const row = e.target.closest('.proj');
+  if (row && row.dataset.path !== S.project) selectProject(row.dataset.path);
+});
+
+async function addProject() {
+  const { path } = await post('/api/projects/pick');
+  if (!path) return;
+  await loadProjects();
+  toast(`已添加 ${path.split('/').pop()}`);
+  selectProject(path);
+}
+$('add-project').addEventListener('click', addProject);
+
+// ---------------- 文档列表 ----------------
+async function loadFiles(draw = true) {
+  S.files = S.project ? await api(`/api/files?project=${encodeURIComponent(S.project)}`) : [];
+  if (draw) drawDocs();
+}
+
+function buildTree(list) {
+  const root = { dirs: new Map(), files: [] };
+  for (const f of list) {
+    let node = root;
+    if (f.dir !== '.') {
+      for (const part of f.dir.split('/')) {
+        if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
+        node = node.dirs.get(part);
+      }
+    }
+    node.files.push(f);
+  }
+  return root;
+}
+
+function countFiles(node) {
+  let n = node.files.length;
+  for (const c of node.dirs.values()) n += countFiles(c);
+  return n;
+}
+
+function drawNode(node, prefix, depth) {
+  const pad = `padding-left:${8 + depth * 14}px`;
+  let html = '';
+  for (const [name, child] of [...node.dirs].sort((a, b) => a[0].localeCompare(b[0]))) {
+    // 只有一个子目录、自身没有文件的目录合并成一行，例如 src/main/java/org
+    let label = name;
+    let cur = child;
+    while (cur.files.length === 0 && cur.dirs.size === 1) {
+      const [n, c] = [...cur.dirs][0];
+      label += `/${n}`;
+      cur = c;
+    }
+    const key = `${S.project}/${prefix}${label}`;
+    const closed = S.closed.has(key);
+    html += `<div class="row dir${closed ? ' closed' : ''}" data-key="${esc(key)}" style="${pad}">
+      ${ic('chevron-right', 'xs chev')}${ic(closed ? 'folder' : 'folder-open', 'sm fold')}
+      <span class="n ell rtl" title="${esc(label)}"><bdi>${esc(label)}</bdi></span><span class="t">${countFiles(cur)}</span></div>`;
+    if (!closed) html += `<div class="kids">${drawNode(cur, `${prefix}${label}/`, depth + 1)}</div>`;
+  }
+  for (const f of [...node.files].sort((a, b) => a.title.localeCompare(b.title))) html += fileRow(f, pad);
+  return html;
+}
+
+function fileRow(f, style, recent) {
+  const on = S.view?.type === 'doc' && S.view.path === f.path;
+  const fresh = Date.now() - f.mtime < 600000;
+  const t = fileType(f);
+  const file = f.path.split('/').pop();
+  return `<a class="row${on ? ' on' : ''}" href="${fileHash(f.path)}" style="${style || ''}" title="${esc(f.dir === '.' ? file : `${f.dir}/${file}`)}">
+    <span class="ft ${t}">${ic(FILE_ICON[t], 'xs')}</span>
+    <span class="n"><span class="ell" style="display:block">${esc(f.title)}</span>${recent && f.dir !== '.' ? `<span class="d ell rtl"><bdi>${esc(f.dir)}</bdi></span>` : ''}</span>
+    ${fresh ? '<i class="fresh"></i>' : ''}
+    ${recent ? `<span class="t">${ago(f.mtime)}</span>` : ''}
+  </a>`;
+}
+
+function drawKinds() {
+  const seg = $('kinds');
+  seg.innerHTML = '<span class="thumb"></span>' + KINDS.map(([k, n]) => `<button data-k="${k}" class="${k === S.kind ? 'on' : ''}">${n}</button>`).join('');
+  requestAnimationFrame(() => {
+    const on = seg.querySelector('button.on');
+    const thumb = seg.querySelector('.thumb');
+    thumb.style.left = `${on.offsetLeft}px`;
+    thumb.style.width = `${on.offsetWidth}px`;
+  });
+}
+
+function moveThumb() {
+  const seg = $('kinds');
+  seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === S.kind));
+  const on = seg.querySelector('button.on');
+  const thumb = seg.querySelector('.thumb');
+  thumb.style.left = `${on.offsetLeft}px`;
+  thumb.style.width = `${on.offsetWidth}px`;
+}
+
+function drawDocs() {
+  if (!$('kinds').querySelector('button')) drawKinds();
+  $('follow').classList.toggle('on', S.follow);
+  const q = $('q').value.trim().toLowerCase();
+  const list = S.files.filter((f) => matchKind(f) && (!q || `${f.title} ${f.dir} ${f.path.split('/').pop()}`.toLowerCase().includes(q)));
+  $('doc-count').textContent = list.length;
+  if (!list.length) {
+    $('docs').innerHTML = `<div class="none">${ic('file-search')}没有匹配的文件</div>`;
+    return;
+  }
+  if (q) {
+    $('docs').innerHTML = list.map((f) => fileRow(f, '', true)).join('');
+    return;
+  }
+  const recent = [...list].sort((a, b) => b.mtime - a.mtime).slice(0, 5);
+  $('docs').innerHTML = `<div class="sub">${ic('clock', 'xs')}最近改动</div>${recent.map((f) => fileRow(f, '', true)).join('')}
+    <div class="sub">${ic('list-tree', 'xs')}全部</div>${drawNode(buildTree(list), '', 0)}`;
+}
+
+$('q').addEventListener('input', drawDocs);
+$('kinds').addEventListener('click', (e) => {
+  if (!e.target.dataset.k) return;
+  S.kind = e.target.dataset.k;
+  localStorage.setItem('dd-kind', S.kind);
+  moveThumb();
+  drawDocs();
+});
+$('follow').addEventListener('click', () => {
+  S.follow = !S.follow;
+  localStorage.setItem('dd-follow', S.follow ? '1' : '0');
+  $('follow').classList.toggle('on', S.follow);
+  toast(S.follow ? '已开启跟随：文件一改就自动打开' : '已关闭跟随');
+});
+$('docs').addEventListener('click', (e) => {
+  const dir = e.target.closest('.dir');
+  if (!dir) return;
+  const key = dir.dataset.key;
+  if (S.closed.has(key)) S.closed.delete(key);
+  else S.closed.add(key);
+  localStorage.setItem('dd-closed', JSON.stringify([...S.closed]));
+  drawDocs();
+});
+
+// ---------------- 文档查看 ----------------
+let tocObserver = null;
+async function showDoc(path, anchor, keepScroll) {
+  const content = $('content');
+  const top = content.scrollTop;
+  const name = path.split('/').pop();
+  const kind = /\.md$/i.test(path) ? 'md' : /\.pdf$/i.test(path) ? 'pdf' : /\.html?$/i.test(path) ? 'html' : 'image';
+  const owner = projectOf(path);
+  const parts = (owner ? path.slice(owner.path.length + 1) : home(path)).split('/');
+  const crumb = `<div class="crumb">${ic(FILE_ICON[kind === 'md' && S.files.find((f) => f.path === path)?.spec ? 'spec' : kind])}
+    ${parts.length > 1 ? `<span class="hide"><bdi>${esc(parts.slice(0, -1).join(' / '))}</bdi></span>${ic('chevron-right', 'xs chev')}` : ''}<b class="ell">${esc(parts.at(-1))}</b></div>`;
+  if (!keepScroll) {
+    $('bar').innerHTML = crumb;
+    content.innerHTML = '<div class="skeleton"><i></i><i style="width:92%"></i><i style="width:86%"></i><i style="width:70%"></i><i style="width:88%"></i><i style="width:60%"></i></div>';
+  }
+  let tags = '';
+  let body;
+  if (kind === 'md') {
+    const d = await api(`/api/doc?p=${encodeURIComponent(path)}`);
+    tags = [d.meta.type, d.meta.status].filter(Boolean).map((t) => `<span class="pill${t === 'draft' ? ' warn' : ''}">${esc(t)}</span>`).join('');
+    body = `<div class="docwrap"><article class="doc">${d.html}</article><nav class="toc" id="toc"></nav></div>`;
+    document.title = `${d.meta.title || name} · 本地工作台`;
+  } else {
+    const src = esc(`/f${path}?t=${Date.now()}`);
+    body = kind === 'image' ? `<div class="imgview"><img src="${src}"></div>`
+      : kind === 'pdf' ? `<iframe src="${src}"></iframe>`
+      : `<iframe sandbox="allow-scripts allow-forms allow-popups" src="${src}"></iframe>`;
+    document.title = `${name} · 本地工作台`;
+  }
+  if (S.view?.type !== 'doc' || S.view.path !== path) return;
+  $('bar').innerHTML = `${crumb}${tags}<a class="ibtn" href="/f${esc(path)}" target="_blank" title="在新标签页打开原文件">${ic('external-link')}</a>`;
+  content.innerHTML = body;
+  if (!keepScroll) content.firstElementChild.classList.add('enter');
+  content.scrollTop = keepScroll ? top : 0;
+  if (kind === 'md') buildToc();
+  if (anchor) document.getElementById(anchor)?.scrollIntoView();
+}
+
+function buildToc() {
+  const heads = [...$('content').querySelectorAll('.doc h2, .doc h3')];
+  heads.forEach((h, i) => (h.id ||= `h-${i}`));
+  const toc = $('toc');
+  if (heads.length < 3) return toc.remove();
+  toc.innerHTML = `<div class="sub">${ic('list', 'xs')}本页目录</div>` + heads.map((h) => `<a href="#" data-id="${h.id}" class="${h.tagName.toLowerCase()}">${esc(h.textContent)}</a>`).join('');
+  toc.addEventListener('click', (e) => {
+    if (!e.target.dataset.id) return;
+    e.preventDefault();
+    document.getElementById(e.target.dataset.id).scrollIntoView({ behavior: 'smooth' });
+  });
+  tocObserver?.disconnect();
+  tocObserver = new IntersectionObserver((entries) => {
+    const vis = entries.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    if (!vis) return;
+    toc.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.id === vis.target.id));
+  }, { root: $('content'), rootMargin: '0px 0px -70% 0px' });
+  heads.forEach((h) => tocObserver.observe(h));
+}
+
+// ---------------- 服务 ----------------
+async function loadServices(draw = true) {
+  S.services = (await api('/api/services')).filter((s) => inProject(s.cwd));
+  if (!draw) return;
+  drawServices();
+  if (S.view?.type === 'svc') drawServiceHead();
+}
+
+function drawServices() {
+  $('svc-count').textContent = S.services.length;
+  $('svc-list').innerHTML =
+    S.services.map((s) => {
+      const st = svcState(s);
+      const running = st === 'running' || st === 'stopping';
+      const on = S.view?.type === 'svc' && S.view.id === s.id;
+      return `<a class="row svc-row${on ? ' on' : ''}" href="${svcHash(s.id)}">
+        <span class="status ${st}"></span>
+        <span class="n"><b class="ell">${esc(s.name)}</b>${s.port ? `<span class="port mono">localhost:${s.port}</span>` : ''}</span>
+        <button class="ibtn ${running ? 'halt' : 'go'}" data-a="${running ? 'stop' : 'start'}" data-id="${s.id}" title="${running ? '停止' : '启动'}">${ic(running ? 'square' : 'play')}</button>
+      </a>`;
+    }).join('') || `<a class="none" href="#new">${ic('plus')}添加这个项目的服务</a>`;
+}
+
+let logTimer = null;
+let autoScroll = true;
+function showService(id) {
+  const s = S.services.find((x) => x.id === id);
+  if (!s) {
+    history.replaceState(null, '', location.pathname);
+    return show();
+  }
+  document.title = `${s.name} · 本地工作台`;
+  $('content').innerHTML = `<div class="svc enter"><div class="cards" id="svc-cards"></div>
+    <div class="term"><header><span class="lights"><i></i><i></i><i></i></span>${ic('square-terminal')}<span>输出</span><span class="grow"></span>
+      <button class="ibtn${autoScroll ? ' on' : ''}" id="log-follow" title="自动滚到底部">${ic('arrow-down-to-line')}</button>
+      <button class="ibtn" id="log-clear" title="清屏">${ic('eraser')}</button></header><pre id="svc-log"></pre></div></div>`;
+  drawServiceHead();
+  const pre = $('svc-log');
+  $('log-follow').addEventListener('click', (e) => {
+    autoScroll = !autoScroll;
+    e.currentTarget.classList.toggle('on', autoScroll);
+    if (autoScroll) pre.scrollTop = pre.scrollHeight;
+  });
+  $('log-clear').addEventListener('click', () => (pre.textContent = ''));
+  let size = null;
+  const tick = async () => {
+    const d = await api(`/api/services/log?id=${id}${size == null ? '' : `&from=${size}`}`);
+    if (!$('svc-log')) return;
+    if (!d.size && !pre.textContent) {
+      const cur = S.services.find((x) => x.id === id);
+      pre.innerHTML = `<span class="hint">${cur?.status.pid && !cur.status.owned ? '这个服务不是从工作台启动的，看不到它的输出。点「重启」由工作台接管后就有日志了。' : '还没有输出。'}</span>`;
+      size = 0;
+      return;
+    }
+    if (pre.querySelector('.hint') && d.text) pre.textContent = '';
+    if (size != null && d.size < size) pre.textContent = '';
+    if (d.text) pre.insertAdjacentHTML('beforeend', colorize(d.text));
+    if (pre.childNodes.length > 4000) pre.innerHTML = pre.innerHTML.slice(-300000);
+    size = d.size;
+    if (autoScroll) pre.scrollTop = pre.scrollHeight;
+  };
+  tick();
+  logTimer = setInterval(tick, 1000);
+}
+
+function colorize(text) {
+  return esc(text).replace(/^.*\b(ERROR|Error|Exception|FATAL|failed)\b.*$/gm, '<span class="err">$&</span>').replace(/^.*\b(WARN|Warning)\b.*$/gm, '<span class="warn">$&</span>');
+}
+
+function drawServiceHead() {
+  const s = S.services.find((x) => x.id === S.view.id);
+  if (!s || !$('svc-cards')) return;
+  const st = svcState(s);
+  const running = st === 'running' || st === 'stopping';
+  const label = { running: '运行中', stopping: '正在停止', stopped: '已停止', failed: `异常退出 ${s.exit}` }[st];
+  const pill = { running: 'ok', stopping: 'warn', stopped: '', failed: 'bad' }[st];
+  $('bar').innerHTML = `<div class="crumb">${ic('server')}<b class="ell">${esc(s.name)}</b></div>
+    <span class="pill ${pill}"><span class="status ${st}"></span>${label}${s.status.pid && !s.status.owned ? ' · 外部启动' : ''}</span>
+    ${running
+      ? `<button class="btn" data-a="restart" data-id="${s.id}">${ic('rotate-cw')}重启</button><button class="btn danger" data-a="stop" data-id="${s.id}">${ic('square')}停止</button>`
+      : `<button class="btn primary" data-a="start" data-id="${s.id}">${ic('play')}启动</button>`}
+    <a class="ibtn" href="#e:${s.id}" title="编辑">${ic('pencil')}</a>`;
+  $('svc-cards').innerHTML = `
+    ${s.url ? `<div class="card"><div class="k">${ic('globe', 'xs')}地址</div><div class="v"><a href="${esc(s.url)}" target="_blank">${esc(s.url.replace(/^https?:\/\//, ''))} ${ic('arrow-up-right', 'xs')}</a></div></div>` : ''}
+    <div class="card"><div class="k">${ic('activity', 'xs')}进程</div><div class="v mono">${s.status.pid || '—'}</div></div>
+    <div class="card"><div class="k">${ic('folder', 'xs')}目录</div><div class="v mono ell rtl" title="${esc(s.cwd)}"><bdi>${esc(home(s.cwd))}</bdi></div></div>
+    <div class="card wide"><div class="k">${ic('terminal', 'xs')}启动命令</div><div class="v mono">${esc(s.cmd)}</div></div>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  e.preventDefault();
+  const s = S.services.find((x) => x.id === b.dataset.id);
+  const a = b.dataset.a;
+  if ((a === 'stop' || a === 'restart') && !s.status.owned
+    && !(await confirmBox(`结束「${s.name}」？`, `这个进程（${s.status.pid}）不是从工作台启动的，确定要结束它吗？`, a === 'stop' ? '停止' : '重启'))) return;
+  b.disabled = true;
+  b.innerHTML = ic('loader-circle', 'sm spin') + (b.classList.contains('btn') ? b.textContent : '');
+  try {
+    await post(`/api/services/${a}?id=${s.id}`);
+    toast({ start: `已启动 ${s.name}`, stop: `已停止 ${s.name}`, restart: `已重启 ${s.name}` }[a]);
+  } catch (err) {
+    toast(`${s.name}：${err.message}`, 'bad');
+  }
+  await loadServices();
+  if (a !== 'stop' && location.hash !== svcHash(s.id)) location.hash = svcHash(s.id);
+});
+
+async function showEdit(id) {
+  const s = S.services.find((x) => x.id === id) || { name: '', cwd: S.project, cmd: '', port: '' };
+  document.title = `${id ? '编辑服务' : '添加服务'} · 本地工作台`;
+  $('bar').innerHTML = `<div class="crumb">${ic(id ? 'pencil' : 'plus')}<b>${id ? `编辑 ${esc(s.name)}` : '添加服务'}</b></div>${id ? `<button class="btn danger" id="del-svc">${ic('trash-2')}删除</button>` : ''}`;
+  $('content').innerHTML = `<div class="formwrap enter"><form class="formcard" id="svc-form">
+      <div class="grid2">
+        <div class="field"><label>${ic('server', 'xs')}名称</label><input name="name" value="${esc(s.name)}" placeholder="前端" required></div>
+        <div class="field"><label>${ic('hash', 'xs')}端口</label><input name="port" class="mono" value="${esc(s.port || '')}" placeholder="5666"></div>
+      </div>
+      <div class="field"><label>${ic('folder', 'xs')}目录</label><input name="cwd" class="mono" value="${esc(s.cwd)}" required></div>
+      <div class="field"><label>${ic('terminal', 'xs')}启动命令</label><input name="cmd" class="mono" value="${esc(s.cmd)}" placeholder="pnpm dev" required></div>
+      <div class="ops"><button class="btn primary">${ic('check')}保存</button><a class="btn" href="${id ? svcHash(id) : '#'}">取消</a></div>
+    </form><div class="procs" id="procs"></div></div>`;
+  $('svc-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const before = new Set(S.services.map((x) => x.id));
+    await post('/api/services', { id: id || undefined, ...Object.fromEntries(new FormData(e.target)) });
+    await loadServices();
+    toast(id ? '已保存' : '已添加服务');
+    location.hash = svcHash(id || S.services.find((x) => !before.has(x.id)).id);
+  });
+  $('del-svc')?.addEventListener('click', async () => {
+    if (!(await confirmBox(`删除服务「${s.name}」？`, '正在运行的会先停止，删除后需要重新添加。', '删除'))) return;
+    await api(`/api/services?id=${id}`, { method: 'DELETE' });
+    await loadServices();
+    toast(`已删除 ${s.name}`);
+    history.replaceState(null, '', location.pathname);
+    show();
+  });
+  if (id) return;
+  const taken = new Set(S.services.map((x) => Number(x.port)));
+  const procs = (await api('/api/listening')).filter((p) => inProject(p.cwd) && !p.ports.some((x) => taken.has(x)));
+  if (!procs.length || !$('procs')) return;
+  $('procs').innerHTML = `<div class="sub">${ic('zap', 'xs')}项目里正在运行的进程，点一下填入</div>${procs.map((p, i) => `<div class="proc" data-fill="${i}">
+    <span class="status running"></span><span class="n"><span class="mono">:${p.ports.join(' :')}</span><small class="ell mono" title="${esc(p.cmd)}">${esc(p.cmd)}</small></span>${ic('corner-down-left')}</div>`).join('')}`;
+  $('procs').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-fill]');
+    if (!card) return;
+    const p = procs[card.dataset.fill];
+    const form = $('svc-form').elements;
+    form.name.value = p.cwd.split('/').pop();
+    form.cwd.value = p.cwd;
+    form.cmd.value = p.cmd;
+    form.port.value = p.ports[0];
+    form.name.focus();
+    form.name.select();
+  });
+}
+
+// ---------------- 命令面板 ----------------
+function openPalette() {
+  if (document.querySelector('.palette')) return;
+  const o = document.createElement('div');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="palette"><div class="in">${ic('search', '')}<input placeholder="搜索文档、服务、项目…"></div><div class="list"></div>
+    <footer><span><span class="kbd">↑</span><span class="kbd">↓</span>选择</span><span><span class="kbd">↵</span>打开</span><span><span class="kbd">esc</span>关闭</span></footer></div>`;
+  document.body.append(o);
+  const input = o.querySelector('input');
+  const listEl = o.querySelector('.list');
+  let items = [];
+  let idx = 0;
+  const close = () => o.remove();
+  const render = () => {
+    const q = input.value.trim().toLowerCase();
+    const hit = (t) => !q || t.toLowerCase().includes(q);
+    const docs = S.files.filter((f) => f.kind === 'md' && hit(`${f.title} ${f.dir} ${f.path.split('/').pop()}`)).sort((a, b) => (b.spec - a.spec) || (b.mtime - a.mtime)).slice(0, 30);
+    const svcs = S.services.filter((s) => hit(s.name));
+    const projs = S.projects.filter((p) => hit(p.name));
+    items = [
+      ...docs.map((f) => ({ group: '文档', icon: FILE_ICON[fileType(f)], cls: fileType(f), title: f.title, sub: f.dir === '.' ? '' : f.dir, go: () => (location.hash = fileHash(f.path)) })),
+      ...svcs.map((s) => ({ group: '服务', icon: 'server', cls: 'md', title: s.name, sub: s.port ? `localhost:${s.port}` : '', go: () => (location.hash = svcHash(s.id)) })),
+      ...projs.map((p) => ({ group: '项目', icon: 'folder-git-2', cls: 'spec', title: p.name, sub: home(p.path), go: () => selectProject(p.path) })),
+    ];
+    idx = Math.min(idx, Math.max(items.length - 1, 0));
+    let last = '';
+    listEl.innerHTML = items.map((it, i) => {
+      const g = it.group !== last ? `<div class="group">${it.group}</div>` : '';
+      last = it.group;
+      return `${g}<div class="item${i === idx ? ' on' : ''}" data-i="${i}"><span class="ft ${it.cls}">${ic(it.icon, 'xs')}</span><span class="n"><span class="ell" style="display:block">${esc(it.title)}</span>${it.sub ? `<small class="ell">${esc(it.sub)}</small>` : ''}</span></div>`;
+    }).join('') || `<div class="none" style="margin:8px">${ic('file-search')}没有结果</div>`;
+    listEl.querySelector('.item.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  input.addEventListener('input', () => {
+    idx = 0;
+    render();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') idx = Math.min(idx + 1, items.length - 1);
+    else if (e.key === 'ArrowUp') idx = Math.max(idx - 1, 0);
+    else if (e.key === 'Enter' && items[idx]) {
+      close();
+      return items[idx].go();
+    } else if (e.key === 'Escape') return close();
+    else return;
+    e.preventDefault();
+    render();
+  });
+  listEl.addEventListener('click', (e) => {
+    const it = e.target.closest('.item');
+    if (!it) return;
+    close();
+    items[it.dataset.i].go();
+  });
+  o.addEventListener('mousedown', (e) => e.target === o && close());
+  render();
+  input.focus();
+}
+$('open-cmd').addEventListener('click', openPalette);
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openPalette();
+  }
+});
+
+// ---------------- 视图 ----------------
+function show() {
+  clearInterval(logTimer);
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('d:')) {
+    const [path, anchor] = h.slice(2).split('::');
+    const same = S.view?.type === 'doc' && S.view.path === path;
+    S.view = { type: 'doc', path };
+    const owner = projectOf(path);
+    if (owner && owner.path !== S.project) selectProject(owner.path, true);
+    if (!same || anchor) showDoc(path, anchor, false);
+  } else if (h.startsWith('s:')) {
+    S.view = { type: 'svc', id: h.slice(2) };
+    showService(S.view.id);
+  } else if (h === 'new' || h.startsWith('e:')) {
+    S.view = { type: 'edit' };
+    showEdit(h.startsWith('e:') ? h.slice(2) : null);
+  } else {
+    S.view = null;
+    $('bar').innerHTML = '';
+    document.title = '本地工作台';
+    $('content').innerHTML = S.projects.length
+      ? `<div class="welcome enter"><div class="logo">${ic('layers', 'lg')}</div><h2>${esc(S.projects.find((p) => p.path === S.project)?.name || '')}</h2><p>从左边选一份文档或一个服务，或者按 ⌘K 搜索。</p></div>`
+      : `<div class="welcome enter"><div class="logo">${ic('layers', 'lg')}</div><h2>欢迎使用本地工作台</h2><p>添加一个项目文件夹，就能实时预览它的文档、管理它的开发服务。</p><button class="btn primary" id="welcome-add">${ic('folder-plus')}添加项目</button></div>`;
+    $('welcome-add')?.addEventListener('click', addProject);
+  }
+  drawServices();
+  drawDocs();
+}
+window.addEventListener('hashchange', show);
+
+// ---------------- 实时更新 ----------------
+async function onFileChange(path, project) {
+  if (project !== S.project) {
+    S.changed.add(project);
+    return drawProjects();
+  }
+  await loadFiles();
+  const v = S.view;
+  if (v?.type === 'doc' && (v.path === path || $('content').innerHTML.includes(path))) {
+    await showDoc(v.path, null, true);
+    const c = $('content');
+    c.classList.remove('flash');
+    void c.offsetWidth;
+    c.classList.add('flash');
+  } else if (S.follow && path.endsWith('.md') && (!v || v.type === 'doc')) {
+    location.hash = fileHash(path);
+    toast(`已打开刚改动的 ${path.split('/').pop()}`);
+  }
+}
+
+new EventSource('/api/events').onmessage = (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === 'file') onFileChange(ev.path, ev.project);
+  if (ev.type === 'service') loadServices();
+};
+setInterval(() => document.visibilityState === 'visible' && loadServices(), 4000);
+setInterval(() => document.visibilityState === 'visible' && drawDocs(), 60000);
+
+loadProjects()
+  .then(() => Promise.all([loadFiles(false), loadServices(false)]))
+  .then(() => {
+    drawKinds();
+    if (location.hash) return show();
+    const first = S.files.find(matchKind);
+    if (first) location.hash = fileHash(first.path);
+    else show();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "devdesk",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "lucide-static": "^1.94.0",
+    "marked": "^18.4.2"
+  }
+}
