@@ -2,51 +2,57 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>本地工作台</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%2310b981%22/%3E%3Cstop offset=%221%22 stop-color=%22%230ea5e9%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22url(%23g)%22/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/web/style.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
-<script type="module" src="/web/js/main.js"></script>
+<meta name="color-scheme" content="light dark">
+<title>本地工作台</title>
+<link rel="icon" href="/web/favicon.svg">
+<script src="/web/js/boot.js"></script>
+<link rel="stylesheet" href="/web/css/tokens.css">
+<link rel="stylesheet" href="/web/css/base.css">
+<link rel="stylesheet" href="/web/css/shell.css">
+<link rel="stylesheet" href="/web/css/overlay.css">
+<link rel="stylesheet" href="/web/css/doc.css">
+<link rel="stylesheet" href="/web/css/pages.css">
+<!--modules-->
+<script type="module" src="/web/js/app.js"></script>
 </head>
 <body>
-<nav id="rail">
-  <div class="brand">
-    <div class="logo"><svg class="i"><use href="/icons.svg#layers"/></svg></div>
-    <div><b>本地工作台</b><small>Local Workbench</small></div>
-  </div>
-  <button id="open-cmd"><svg class="i sm"><use href="/icons.svg#search"/></svg><span>搜索</span><span class="kbd">⌘</span><span class="kbd">K</span></button>
-  <div class="rail-label">项目</div>
-  <div id="projects"></div>
-  <div class="rail-foot">
-    <button class="btn" id="add-project"><svg class="i sm"><use href="/icons.svg#folder-plus"/></svg>添加项目</button>
-    <button class="ibtn" id="settings" title="设置"><svg class="i sm"><use href="/icons.svg#settings"/></svg></button>
-  </div>
-</nav>
+<!--icons-->
+<div id="app" class="booting">
+  <nav id="rail">
+    <a class="brand" href="#/" data-tip="概览" data-tip-side="right"><svg class="i"><use href="#i-layers"/></svg></a>
+    <div id="projects"></div>
+    <button class="rail-btn dashed" data-act="project.add" data-tip="添加项目" data-tip-side="right"><svg class="i"><use href="#i-plus"/></svg></button>
+    <span class="grow"></span>
+    <div id="offline" data-tip="和工作台的连接断开了，正在重连" data-tip-side="right"><svg class="i"><use href="#i-unplug"/></svg></div>
+    <button class="rail-btn" data-act="palette.open" data-tip="搜索和操作  ⌘K" data-tip-side="right"><svg class="i"><use href="#i-search"/></svg></button>
+    <button class="rail-btn" data-act="side.toggle" data-tip="收起 / 展开侧栏  ⌘B" data-tip-side="right"><svg class="i"><use href="#i-panel-left"/></svg></button>
+    <button class="rail-btn theme" data-act="theme.toggle" data-tip="切换深色 / 浅色" data-tip-side="right"><svg class="i sun"><use href="#i-sun"/></svg><svg class="i moon"><use href="#i-moon"/></svg></button>
+    <button class="rail-btn" data-act="settings.open" data-tip="设置" data-tip-side="right"><svg class="i"><use href="#i-settings"/></svg></button>
+  </nav>
 
-<aside id="side">
-  <header>
-    <div class="ph"><span class="avatar" id="p-avatar"></span><div style="min-width:0;flex:1"><h1 class="ell" id="p-name"></h1><div class="path ell rtl" id="p-path"></div></div></div>
-    <label class="search"><svg class="i sm"><use href="/icons.svg#search"/></svg><input id="q" placeholder="筛选文档" autocomplete="off"></label>
-  </header>
-  <div class="scroll">
-    <div class="sec">
-      <svg class="i sm"><use href="/icons.svg#server"/></svg><span>服务</span><span class="count" id="svc-count">0</span><span class="grow"></span>
-      <button class="ibtn go" id="start-all" title="按顺序全部启动"><svg class="i sm"><use href="/icons.svg#play"/></svg></button>
-      <button class="ibtn halt" id="stop-all" title="全部停止"><svg class="i sm"><use href="/icons.svg#square"/></svg></button>
-      <a class="ibtn" href="#new" title="添加服务"><svg class="i sm"><use href="/icons.svg#plus"/></svg></a>
+  <aside id="side">
+    <div class="side-inner">
+      <header id="project-head"></header>
+      <label class="field"><svg class="i"><use href="#i-search"/></svg><input id="filter" placeholder="筛选文档" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <div class="side-scroll">
+        <h2 class="section" id="svc-head"></h2>
+        <div id="svc-list"></div>
+        <h2 class="section" id="doc-head"></h2>
+        <div id="kinds"></div>
+        <div id="docs"></div>
+      </div>
     </div>
-    <div id="svc-list"></div>
-    <div class="sec"><svg class="i sm"><use href="/icons.svg#book-open"/></svg><span>文档</span><span class="count" id="doc-count">0</span><span class="grow"></span><button class="switch" id="follow" title="文件改动时自动打开">跟随<span class="track"></span></button></div>
-    <div class="seg" id="kinds"><span class="thumb"></span></div>
-    <div id="docs"></div>
-  </div>
-</aside>
+    <div id="resizer"></div>
+  </aside>
 
-<main id="main">
-  <div id="bar"></div>
-  <div id="content"></div>
-</main>
+  <main id="main">
+    <div id="progress"></div>
+    <header id="bar"></header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="layers"></div>
 <div id="toasts"></div>
 </body>
 </html>

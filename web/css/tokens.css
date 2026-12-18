@@ -1,0 +1,87 @@
+/* 设计变量：颜色、阴影、圆角、动画曲线。浅色是默认，深色在 html[data-theme="dark"] 下覆盖 */
+:root {
+  color-scheme: light;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --bg: #f1f1f4;          /* 窗口底色：项目栏和侧栏直接坐在上面 */
+  --panel: #ffffff;       /* 内容卡片 */
+  --raised: #ffffff;      /* 浮层：菜单、对话框、提示 */
+  --sunken: #f6f6f8;      /* 凹下去的地方：代码块、日志 */
+  --field: rgb(0 0 0 / .055);
+  --hover: rgb(0 0 0 / .05);
+  --press: rgb(0 0 0 / .09);
+  --btn-hover: #f4f4f6;
+  --line: rgb(0 0 0 / .08);
+  --line-2: rgb(0 0 0 / .14);
+  --text: #1b1b1f;
+  --text-2: #5f606a;
+  --text-3: #9596a1;
+
+  --accent: #5b5bd6;
+  --accent-ink: #4b48c7;  /* 浅底上的强调色文字 */
+  --accent-soft: rgb(91 91 214 / .1);
+  --ok: #18985e;
+  --warn: #b8730a;
+  --bad: #d63d43;
+  --info: #2f6fed;
+
+  --shadow-card: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 3px rgb(0 0 0 / .04);
+  --shadow-pop: 0 0 0 1px rgb(0 0 0 / .07), 0 10px 28px -8px rgb(0 0 0 / .2), 0 2px 6px rgb(0 0 0 / .06);
+  --shadow-modal: 0 0 0 1px rgb(0 0 0 / .07), 0 28px 70px -16px rgb(0 0 0 / .35);
+  --ease: cubic-bezier(.2, .8, .2, 1);       /* 快出慢停 */
+  --spring: cubic-bezier(.3, 1.3, .6, 1);    /* 带一点回弹 */
+
+  /* 代码高亮 */
+  --syn-comment: #8a8c98;
+  --syn-keyword: #c2386a;
+  --syn-string: #15784c;
+  --syn-number: #a85a00;
+  --syn-title: #5746af;
+  --syn-attr: #0a66c2;
+  --syn-tag: #177a61;
+  --syn-meta: #7c45b0;
+  /* Mermaid 图表的节点底色和描边 */
+  --diagram-fill: #ecebfd;
+  --diagram-line: #8f8ce6;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0d0f;
+  --panel: #161619;
+  --raised: #1e1e22;
+  --sunken: #1b1b1f;
+  --field: rgb(255 255 255 / .07);
+  --hover: rgb(255 255 255 / .06);
+  --press: rgb(255 255 255 / .11);
+  --btn-hover: #222227;
+  --line: rgb(255 255 255 / .08);
+  --line-2: rgb(255 255 255 / .15);
+  --text: #ededf0;
+  --text-2: #a3a4af;
+  --text-3: #6d6e7a;
+
+  --accent: #7a7af2;
+  --accent-ink: #a9abff;
+  --accent-soft: rgb(122 122 242 / .17);
+  --ok: #3fd18b;
+  --warn: #f0b24b;
+  --bad: #ff6b70;
+  --info: #72a6ff;
+
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / .07);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / .1), 0 12px 32px -8px rgb(0 0 0 / .7);
+  --shadow-modal: 0 0 0 1px rgb(255 255 255 / .1), 0 28px 70px -16px rgb(0 0 0 / .8);
+
+  --syn-comment: #777986;
+  --syn-keyword: #ff8fb0;
+  --syn-string: #6fd6a3;
+  --syn-number: #f2b26b;
+  --syn-title: #b3a8ff;
+  --syn-attr: #79b8ff;
+  --syn-tag: #5fd3b4;
+  --syn-meta: #c89bf0;
+  --diagram-fill: #26264a;
+  --diagram-line: #6f6fd8;
+}

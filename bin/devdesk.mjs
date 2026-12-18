@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 本地工作台的命令行：通过工作台启动、停止服务和看日志，和网页里看到的是同一份
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { CONFIG, within } from '../src/config.mjs';
 
 const HELP = `用法：devdesk <命令> [参数]
 
@@ -16,19 +16,18 @@ const HELP = `用法：devdesk <命令> [参数]
                           看日志；--errors 只看错误，-f 持续输出
   add <名称> --cmd <启动命令> [--port 端口] [--cwd 目录]
                           添加服务，目录默认是当前目录
+  project [目录]          把目录添加为项目，默认是当前目录
+  open [文件]             在浏览器里打开工作台；带文件时直接打开它的预览
 
 <服务> 可以写名称、名称的一部分或 id。`;
 
-const BASE = dirname(dirname(realpathSync(fileURLToPath(import.meta.url))));
-const CONFIG_FILE = join(BASE, 'config.json');
-const PORT = existsSync(CONFIG_FILE) ? JSON.parse(readFileSync(CONFIG_FILE, 'utf8')).port : 5899;
-const ORIGIN = `http://localhost:${PORT}`;
-const ERR = /\b(ERROR|FATAL|Caused by|failed)\b|Exception\b|Error:|^\s+at\s/;
+const ORIGIN = `http://localhost:${CONFIG.port}`;
+const ERROR_LINE = /\b(ERROR|FATAL|Caused by|failed)\b|Exception\b|Error:|^\s+at\s/;
 const LABEL = { running: '运行中', starting: '启动中', queued: '排队中', stopping: '正在停止', stopped: '已停止', failed: '异常退出' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function fail(msg) {
-  console.error(msg);
+function fail(message) {
+  console.error(message);
   process.exit(1);
 }
 
@@ -43,22 +42,19 @@ async function call(path, method = 'GET', body) {
   return data;
 }
 
-// 当前目录所在的项目
-const cwd = process.cwd();
-const projects = await call('/api/projects');
-const project = projects.map((p) => p.path).filter((p) => cwd === p || cwd.startsWith(p + sep)).sort((a, b) => b.length - a.length)[0];
-const inScope = (s) => !project || s.cwd === project || s.cwd.startsWith(project + sep);
+const [cmd, ...args] = process.argv.slice(2);
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
-async function services() {
-  return (await call('/api/services')).filter(inScope);
-}
+// 当前目录所在的项目；在项目里时只看这个项目的服务
+const cwd = process.cwd();
+const project = (await call('/api/projects')).map((p) => p.path).filter((p) => within(p, cwd)).sort((a, b) => b.length - a.length)[0];
+const services = async () => (await call('/api/services')).filter((s) => !project || within(project, s.cwd));
 
 async function pick(query) {
   if (!query) fail('要写服务名，例如 devdesk start 后端');
   const all = await services();
   const exact = all.filter((s) => s.id === query || s.name === query);
-  const loose = all.filter((s) => s.name.toLowerCase().includes(query.toLowerCase()));
-  const hit = exact.length ? exact : loose;
+  const hit = exact.length ? exact : all.filter((s) => s.name.toLowerCase().includes(query.toLowerCase()));
   if (hit.length === 1) return hit[0];
   if (!hit.length) fail(`没有叫「${query}」的服务。现有：${all.map((s) => s.name).join('、') || '无'}`);
   fail(`「${query}」对应多个服务：${hit.map((s) => s.name).join('、')}，写全一点`);
@@ -72,35 +68,28 @@ function line(s) {
     st.state === 'failed' && `退出码 ${s.exit}`,
     st.wrongPort && `注意：实际在 ${st.ports.join('、')} 端口`,
   ].filter(Boolean).join('  ');
-  return `${(LABEL[st.state] || st.state).padEnd(5, '　')}  ${s.name}  ${extra}`;
+  return `${LABEL[st.state].padEnd(5, '　')}  ${s.name}  ${extra}`;
 }
 
-// 读日志：先取最后一段；follow 时持续输出新增的行
+// 读日志：先打出最后 n 行；follow 时接着输出新增的行
 async function readLog(s, { n = 40, errors = false, follow = false } = {}) {
   const res = await fetch(`${ORIGIN}/api/services/log?id=${s.id}`);
-  const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
   let first = true;
-  const print = (text) => {
-    let lines = text.replace(/\n$/, '').split('\n').filter((l) => !errors || ERR.test(l));
-    if (first) lines = lines.slice(-n);
-    if (lines.length && lines.some(Boolean)) console.log(lines.join('\n'));
-  };
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) return;
-    buf += decoder.decode(value, { stream: true });
-    let i;
-    while ((i = buf.indexOf('\n\n')) >= 0) {
-      const chunk = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      if (!chunk.startsWith('data: ')) continue;
-      const d = JSON.parse(chunk.slice(6));
-      if (first && !d.exists) console.log(s.status.pid && !s.status.owned ? '（这个服务不是从工作台启动的，看不到输出；restart 后由工作台接管）' : '（还没有输出）');
-      else print(d.text);
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true });
+    let end;
+    while ((end = buf.indexOf('\n\n')) >= 0) {
+      const message = buf.slice(0, end);
+      buf = buf.slice(end + 2);
+      if (!message.startsWith('data: ')) continue;
+      let lines = JSON.parse(message.slice(6)).text.replace(/\n$/, '').split('\n').filter((l) => l && (!errors || ERROR_LINE.test(l)));
+      if (first) lines = lines.slice(-n);
+      if (lines.length) console.log(lines.join('\n'));
+      else if (first) console.log(s.status.pid && !s.status.owned ? '（这个服务不是从工作台启动的，看不到输出；restart 后由工作台接管）' : '（没有输出）');
       first = false;
-      if (!follow) return reader.cancel();
+      if (!follow) return;
     }
   }
 }
@@ -127,48 +116,73 @@ async function waitReady(ids, timeout = 180_000) {
   }
 }
 
-const [cmd, ...args] = process.argv.slice(2);
-const flag = (name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
+// 启动或重启一个服务，等它就绪后打出访问地址
+async function launch(s, action) {
+  await call(`/api/services/${action}?id=${s.id}`, 'POST');
+  const [ready] = await waitReady([s.id]);
+  if (ready.url) console.log(ready.url);
+}
+
+const commands = {
+  async ls() {
+    const all = await services();
+    if (project) console.log(`项目 ${project}\n`);
+    console.log(all.map(line).join('\n') || '没有服务，用 devdesk add 添加');
+  },
+  async start() {
+    const s = await pick(args[0]);
+    if (['running', 'starting'].includes(s.status.state)) return console.log(line(s));
+    await launch(s, 'start');
+  },
+  async restart() {
+    await launch(await pick(args[0]), 'restart');
+  },
+  async stop() {
+    const s = await pick(args[0]);
+    await call(`/api/services/stop?id=${s.id}`, 'POST');
+    console.log(`已停止 ${s.name}`);
+  },
+  async up() {
+    const all = await group();
+    await call(`/api/services/start-all?project=${encodeURIComponent(project)}`, 'POST');
+    await waitReady(all.map((s) => s.id), 600_000);
+  },
+  async down() {
+    const all = await group();
+    await call(`/api/services/stop-all?project=${encodeURIComponent(project)}`, 'POST');
+    console.log(`已全部停止：${all.map((s) => s.name).join('、')}`);
+  },
+  async logs() {
+    const s = await pick(args.find((a, i) => !a.startsWith('-') && args[i - 1] !== '-n'));
+    await readLog(s, { n: Number(option('-n')) || 40, errors: args.includes('--errors'), follow: args.includes('-f') });
+  },
+  async add() {
+    const name = args[0];
+    const command = option('--cmd');
+    if (!name || name.startsWith('-') || !command) fail('用法：devdesk add <名称> --cmd <启动命令> [--port 端口] [--cwd 目录]');
+    const dir = resolve(option('--cwd') || cwd);
+    await call('/api/services', 'POST', { name, cmd: command, port: option('--port'), cwd: dir });
+    console.log(`已添加 ${name}（${dir}）`);
+  },
+  async project() {
+    const dir = resolve(args[0] || cwd);
+    await call('/api/projects', 'POST', { path: dir });
+    console.log(`已添加项目 ${dir}`);
+  },
+  open() {
+    execFileSync('open', [args[0] ? `${ORIGIN}/#/doc/${encodeURIComponent(resolve(args[0]))}` : ORIGIN]);
+  },
 };
 
-if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
-  console.log(HELP);
-} else if (cmd === 'ls') {
-  const all = await services();
-  if (project) console.log(`项目 ${project}\n`);
-  console.log(all.map(line).join('\n') || '没有服务，用 devdesk add 添加');
-} else if (cmd === 'start' || cmd === 'restart') {
-  const s = await pick(args[0]);
-  if (cmd === 'start' && ['running', 'starting'].includes(s.status.state)) {
-    console.log(line(s));
-  } else {
-    await call(`/api/services/${cmd}?id=${s.id}`, 'POST');
-    const [ok] = await waitReady([s.id]);
-    if (ok.url) console.log(ok.url);
-  }
-} else if (cmd === 'stop') {
-  const s = await pick(args[0]);
-  await call(`/api/services/stop?id=${s.id}`, 'POST');
-  console.log(`已停止 ${s.name}`);
-} else if (cmd === 'up' || cmd === 'down') {
+// up 和 down 针对整个项目的服务
+async function group() {
   if (!project) fail('要在某个项目目录里运行（工作台里添加过的项目）');
   const all = await services();
   if (!all.length) fail('这个项目还没有服务，用 devdesk add 添加');
-  await call(`/api/services/${cmd === 'up' ? 'start-all' : 'stop-all'}?project=${encodeURIComponent(project)}`, 'POST');
-  if (cmd === 'down') console.log(`已全部停止：${all.map((s) => s.name).join('、')}`);
-  else await waitReady(all.map((s) => s.id), 600_000);
-} else if (cmd === 'logs') {
-  const s = await pick(args.find((a, i) => !a.startsWith('-') && args[i - 1] !== '-n'));
-  await readLog(s, { n: Number(flag('-n')) || 40, errors: args.includes('--errors'), follow: args.includes('-f') });
-} else if (cmd === 'add') {
-  const name = args[0];
-  const command = flag('--cmd');
-  if (!name || !command) fail('用法：devdesk add <名称> --cmd <启动命令> [--port 端口] [--cwd 目录]');
-  const dir = resolve(flag('--cwd') || cwd);
-  await call('/api/services', 'POST', { name, cmd: command, port: flag('--port'), cwd: dir });
-  console.log(`已添加 ${name}（${dir}）`);
-} else {
-  fail(`不认识的命令：${cmd}\n\n${HELP}`);
+  return all;
 }
+
+if (!cmd || ['help', '-h', '--help'].includes(cmd)) console.log(HELP);
+else if (commands[cmd]) await commands[cmd]();
+else fail(`不认识的命令：${cmd}\n\n${HELP}`);
+process.exit(0);

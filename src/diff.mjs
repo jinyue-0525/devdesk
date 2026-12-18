@@ -37,12 +37,13 @@ export function diffLines(oldText, newText) {
         ops.push({ t: ' ', text: B[j], n: head + j + 1 });
         i++;
         j++;
-      } else if (j < m && (i === n || L[i * w + j + 1] >= L[(i + 1) * w + j])) {
-        ops.push({ t: '+', text: B[j], n: head + j + 1 });
-        j++;
-      } else {
+      } else if (i < n && (j === m || L[(i + 1) * w + j] >= L[i * w + j + 1])) {
+        // 删和加都行的时候先出删除行：改了一行时显示成“旧的在上、新的在下”
         ops.push({ t: '-', text: A[i], n: head + j + 1 });
         i++;
+      } else {
+        ops.push({ t: '+', text: B[j], n: head + j + 1 });
+        j++;
       }
     }
   }
