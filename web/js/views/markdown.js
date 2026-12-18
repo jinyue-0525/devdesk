@@ -1,22 +1,21 @@
-// Markdown 文档：预览（标出未提交的改动）、页内目录和关联文档、图表，以及和历史版本对比
+// Markdown 文档：预览（标出未提交的改动）、页内目录和关联文档、图表、选中文字复制引用，以及和历史版本对比
 import { fileUrl, get, post } from '../core/api.js';
 import { register } from '../core/actions.js';
 import { $, $$, fragment, html, icon, morph, on, render } from '../core/dom.js';
 import { agoTag, baseName } from '../core/format.js';
 import { onLive } from '../core/live.js';
-import { go, href, replace } from '../core/router.js';
+import { go, href } from '../core/router.js';
 import { state, watch } from '../core/store.js';
 import { fileOf, kindOf } from '../data/files.js';
-import { segmented } from '../ui/controls.js';
 import { track } from '../ui/progress.js';
 import { currentTheme } from '../ui/theme.js';
 import { toast } from '../ui/toast.js';
 import { lightbox } from '../ui/viewer.js';
 import { showDiff } from './diff.js';
-import { crumbs, fileActions } from './file-bar.js';
+import { crumbs, fileActions, modeSwitch } from './file-bar.js';
 import { notice } from './missing.js';
+import { quoting } from './quote.js';
 
-const MODES = [{ value: 'read', label: '预览', icon: 'book-open' }, { value: 'diff', label: '对比', icon: 'git-compare' }];
 const RELATIONS = [['up', '上级'], ['down', '下级'], ['out', '引用了'], ['in', '被引用']];
 const TOC_MIN = 3;   // 标题少于这么多就不显示目录
 
@@ -65,7 +64,6 @@ async function drawDiagrams(sources) {
 
 // ---------- 顶栏上的操作 ----------
 register({
-  'doc.mode': ({ value }) => replace(href.doc(state.route.arg, { mode: value === 'diff' && 'diff' })),
   // 在编辑器里打开，并跳到页面上正在看的那一段
   'doc.edit'() {
     const top = $('#view').getBoundingClientRect().top;
@@ -79,6 +77,7 @@ export function mount(route, { bar, body }) {
   let params = route.params;
   let doc = null;
   let article = null;   // 预览时放正文的元素；对比时为 null
+  let stopQuoting = null;
 
   const drawBar = () => {
     const { added, removed } = doc.changes;
@@ -88,7 +87,7 @@ export function mount(route, { bar, body }) {
       ${doc.git === 'new' ? html`<span class="tag ok">新文件</span>` : added + removed > 0 && html`<span class="delta" data-tip="未提交的改动"><b class="add">+${added}</b><b class="del">−${removed}</b></span>`}
       <span class="bar-note">${agoTag(doc.mtime)}</span>
       <span class="grow"></span>
-      ${segmented('doc.mode', MODES, params.mode === 'diff' ? 'diff' : 'read')}
+      ${modeSwitch(params)}
       ${fileActions(path)}`);
   };
 
@@ -176,6 +175,7 @@ export function mount(route, { bar, body }) {
   const openReader = () => {
     body.innerHTML = '<div class="reading-progress"></div><div class="doc"><article class="prose"></article><aside class="doc-aside"></aside></div><div class="changes"></div>';
     article = $('.prose', body);
+    stopQuoting = quoting(article, path);
     on(article, 'click', '.copy', async (_e, button) => {
       await navigator.clipboard.writeText($('code', button.parentElement).textContent);
       toast('已复制');
@@ -232,6 +232,7 @@ export function mount(route, { bar, body }) {
     drawBar();
     if (params.mode === 'diff') {
       article = null;
+      stopQuoting?.();
       const pane = document.createElement('div');
       body.replaceChildren(pane);
       return showDiff(pane, path, params.rev);
@@ -254,6 +255,7 @@ export function mount(route, { bar, body }) {
   // 正在看的文件被删掉或移走了
   const gone = () => {
     article = null;
+    stopQuoting?.();
     render(bar, crumbs(path));
     body.replaceChildren(fragment(notice));
   };
@@ -274,6 +276,7 @@ export function mount(route, { bar, body }) {
     },
     unmount() {
       stops.forEach((stop) => stop());
+      stopQuoting?.();
       CSS.highlights.delete('search');
     },
   };

@@ -10,7 +10,7 @@ import { confirm, dialog } from '../ui/layer.js';
 import { toast } from '../ui/toast.js';
 
 async function openForm(id) {
-  const s = serviceOf(id) || { name: '', cwd: state.project, cmd: '', port: '' };
+  const s = serviceOf(id) || { name: '', cwd: state.project, cmd: '', build: '', port: '' };
   const { el, close } = dialog(html`
     <form class="form">
       <h3>${id ? '编辑服务' : '添加服务'}</h3>
@@ -20,6 +20,7 @@ async function openForm(id) {
       </div>
       <label>目录<input name="cwd" class="mono" value="${s.cwd}" required spellcheck="false" autocomplete="off"></label>
       <label>启动命令<input name="cmd" class="mono" value="${s.cmd}" placeholder="pnpm dev" required spellcheck="false" autocomplete="off"></label>
+      <label>构建命令<input name="build" class="mono" value="${s.build}" placeholder="可不填，每次启动前先运行" spellcheck="false" autocomplete="off"></label>
       <div class="running"></div>
       <div class="dialog-actions">
         ${id && html`<button type="button" class="btn danger" data-delete>${icon('trash-2')}删除</button>`}

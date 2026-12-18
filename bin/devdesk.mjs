@@ -7,15 +7,15 @@ import { CONFIG, within } from '../src/config.mjs';
 const HELP = `用法：devdesk <命令> [参数]
 
   ls                      列出当前项目的服务（不在项目目录里时列出全部）
-  start <服务>            启动并等它就绪
+  start <服务>            启动并等它就绪（配了构建命令的先构建）
   stop <服务>             停止
-  restart <服务>          重启并等它就绪
+  restart <服务>          重启并等它就绪（配了构建命令的先构建）
   up                      当前项目的服务按顺序全部启动，等全部就绪
   down                    当前项目的服务全部停止
   logs <服务> [-n 行数] [--errors] [-f]
                           看日志；--errors 只看错误，-f 持续输出
-  add <名称> --cmd <启动命令> [--port 端口] [--cwd 目录]
-                          添加服务，目录默认是当前目录
+  add <名称> --cmd <启动命令> [--build 构建命令] [--port 端口] [--cwd 目录]
+                          添加服务，目录默认是当前目录；构建命令在每次启动前先运行
   project [目录]          把目录添加为项目，默认是当前目录
   open [文件]             在浏览器里打开工作台；带文件时直接打开它的预览
 
@@ -23,7 +23,7 @@ const HELP = `用法：devdesk <命令> [参数]
 
 const ORIGIN = `http://localhost:${CONFIG.port}`;
 const ERROR_LINE = /\b(ERROR|FATAL|Caused by|failed)\b|Exception\b|Error:|^\s+at\s/;
-const LABEL = { running: '运行中', starting: '启动中', queued: '排队中', stopping: '正在停止', stopped: '已停止', failed: '异常退出' };
+const LABEL = { running: '运行中', building: '构建中', starting: '启动中', queued: '排队中', stopping: '正在停止', stopped: '已停止', failed: '异常退出' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function fail(message) {
@@ -65,7 +65,7 @@ function line(s) {
   const extra = [
     s.port && `:${s.port}`,
     st.pid && `进程 ${st.pid}${st.owned ? '' : '（外部启动）'}`,
-    st.state === 'failed' && `退出码 ${s.exit}`,
+    st.state === 'failed' && `${st.buildFailed ? '构建失败，' : ''}退出码 ${s.exit}`,
     st.wrongPort && `注意：实际在 ${st.ports.join('、')} 端口`,
   ].filter(Boolean).join('  ');
   return `${LABEL[st.state].padEnd(5, '　')}  ${s.name}  ${extra}`;
@@ -96,7 +96,7 @@ async function readLog(s, { n = 40, errors = false, follow = false } = {}) {
 
 // 等服务就绪：有端口的等端口通，没有端口的等进程起来
 async function waitReady(ids, timeout = 180_000) {
-  const deadline = Date.now() + timeout;
+  let deadline = Date.now() + timeout;
   const shown = new Map();
   for (;;) {
     const all = (await call('/api/services')).filter((s) => ids.includes(s.id));
@@ -111,6 +111,8 @@ async function waitReady(ids, timeout = 180_000) {
       process.exit(1);
     }
     if (all.every((s) => s.status.state === 'running')) return all;
+    // 构建花多久不好说，不算在等待时间里
+    if (all.some((s) => s.status.state === 'building')) deadline = Date.now() + timeout;
     if (Date.now() > deadline) fail(`等了 ${timeout / 1000} 秒还没就绪，用 devdesk logs 看看`);
     await sleep(1000);
   }
@@ -131,7 +133,7 @@ const commands = {
   },
   async start() {
     const s = await pick(args[0]);
-    if (['running', 'starting'].includes(s.status.state)) return console.log(line(s));
+    if (['running', 'building', 'starting'].includes(s.status.state)) return console.log(line(s));
     await launch(s, 'start');
   },
   async restart() {
@@ -159,9 +161,9 @@ const commands = {
   async add() {
     const name = args[0];
     const command = option('--cmd');
-    if (!name || name.startsWith('-') || !command) fail('用法：devdesk add <名称> --cmd <启动命令> [--port 端口] [--cwd 目录]');
+    if (!name || name.startsWith('-') || !command) fail('用法：devdesk add <名称> --cmd <启动命令> [--build 构建命令] [--port 端口] [--cwd 目录]');
     const dir = resolve(option('--cwd') || cwd);
-    await call('/api/services', 'POST', { name, cmd: command, port: option('--port'), cwd: dir });
+    await call('/api/services', 'POST', { name, cmd: command, build: option('--build'), port: option('--port'), cwd: dir });
     console.log(`已添加 ${name}（${dir}）`);
   },
   async project() {

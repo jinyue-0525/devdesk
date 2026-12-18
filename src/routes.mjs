@@ -1,16 +1,16 @@
 // 路由表：一条路由一个处理函数，返回值作为 JSON 发给页面（文件和事件流由处理函数自己写响应）
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { BASE, CONFIG, WEB_DIR, saveConfig } from './config.mjs';
+import { BASE, CONFIG, MIME, WEB_DIR, saveConfig } from './config.mjs';
 import { renderDoc, search } from './docs.mjs';
 import { subscribe } from './events.mjs';
-import { fileDiff } from './git.mjs';
+import { fileDiff, fileVersions, versionBlob } from './git.mjs';
 import { HttpError, sendFile, sendFrom } from './http.mjs';
 import { addProject, fileList, projectList, projectOf, removeProject } from './library.mjs';
 import { streamLog } from './logs.mjs';
 import { sendPage } from './page.mjs';
 import * as services from './services.mjs';
-import { findJavaSource, resolveLogPath } from './sources.mjs';
+import { sourceFiles } from './sources.mjs';
 import { editors, listening, openInEditor, openWith, pickFolder } from './system.mjs';
 
 const MERMAID_DIR = join(BASE, 'node_modules/mermaid/dist');
@@ -62,6 +62,13 @@ on('DELETE /api/projects', ({ q }) => removeProject(q.path));
 on('GET /api/files', ({ q }) => fileList(q.project));
 on('GET /api/doc', ({ q }) => renderDoc(inProject(q.path)));
 on('GET /api/diff', ({ q }) => fileDiff(inProject(q.path), q.rev));
+// 图片的前后两版：versions 说对比的是哪两版，blob 给出其中一版的内容
+on('GET /api/versions', ({ q }) => fileVersions(inProject(q.path), q.rev));
+on('GET /api/blob', async ({ res, q }) => {
+  const ext = extname(inProject(q.path)).toLowerCase();
+  const headers = { 'Content-Type': MIME[ext], 'Cache-Control': 'no-cache', ...(SANDBOX[ext] && { 'Content-Security-Policy': SANDBOX[ext] }) };
+  res.writeHead(200, headers).end(await versionBlob(q.path, q.rev, q.side));
+});
 on('GET /api/search', ({ q }) => search(q.project, q.q));
 
 // ---------- 用其他应用打开 ----------
@@ -75,14 +82,6 @@ on('POST /api/open', ({ body }) => {
   if (body.how === 'editor') openInEditor(body.path, body.line);
   else openWith(body.path, body.how);
 });
-// 日志里的代码位置：Java 栈帧按类名找源文件，其他的按文件路径找
-on('POST /api/open-source', ({ body }) => {
-  const s = service(body.service);
-  const file = body.cls ? findJavaSource(projectOf(s.cwd), body.cls, body.file) : resolveLogPath(s.cwd, body.file);
-  if (!file) throw new HttpError(404, `项目里没找到 ${body.file}`);
-  openInEditor(file, body.line);
-  return { path: file };
-});
 
 // ---------- 服务 ----------
 on('GET /api/services', () => services.list());
@@ -95,4 +94,5 @@ for (const action of ['start', 'stop', 'restart']) {
 on('POST /api/services/start-all', ({ q }) => services.startAll(q.project));
 on('POST /api/services/stop-all', ({ q }) => services.stopAll(q.project));
 on('GET /api/services/log', ({ req, res, q }) => streamLog(req, res, service(q.id).id));
+on('GET /api/sources', ({ q }) => sourceFiles(projectOf(service(q.service).cwd)));
 on('GET /api/listening', () => listening());

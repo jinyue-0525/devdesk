@@ -1,5 +1,5 @@
 // 服务日志：写到哪、太长时截短、实时推给页面
-import { closeSync, openSync, readSync, statSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, openSync, readSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOG_DIR } from './config.mjs';
 import { sse } from './http.mjs';
@@ -29,11 +29,12 @@ function rewrite(id, content) {
   viewers.get(id)?.forEach((restart) => restart());
 }
 
-// 启动服务前清空日志，返回给进程写日志用的文件描述符。用追加模式：日志被截短后，进程会接着往末尾写
-export function openLog(id) {
-  rewrite(id, '');
-  return openSync(logFile(id), 'a');
-}
+// 每次启动服务前清空
+export const clearLog = (id) => rewrite(id, '');
+// 给进程写日志用的文件描述符。用追加模式：日志被截短后，进程会接着往末尾写
+export const openLog = (id) => openSync(logFile(id), 'a');
+// 工作台自己往日志里加一行（比如接下来运行的命令）
+export const logNote = (id, text) => appendFileSync(logFile(id), `${text}\n`);
 
 export function rotate(id) {
   const path = logFile(id);

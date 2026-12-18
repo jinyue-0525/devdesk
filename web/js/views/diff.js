@@ -57,24 +57,38 @@ function lines(ops, opened) {
   return out;
 }
 
+// 对比页顶上那一条：现在看的是哪一版（点开可以换），extra 放在最右边
+export const versionHead = ({ commit }, extra) => html`
+  <header class="diff-head">
+    <button class="btn" data-versions>${icon(commit ? 'git-commit-horizontal' : 'pencil')}<span class="ell">${commit ? commit.subject : '未提交的改动'}</span>${icon('chevron-down', 'xs')}</button>
+    <span class="diff-meta ell">${commit ? `${commit.hash.slice(0, 7)} · ${commit.author} · ${ago(commit.time)}` : '和最近一次提交相比'}</span>
+    <span class="grow"></span>
+    ${extra}
+  </header>`;
+
+// 点版本按钮弹出的菜单：未提交的改动，和改过这个文件的各次提交
+export const pickVersion = (button, path, { commits, dirty, commit }) => menu(button, [
+  dirty && { icon: 'pencil', label: '未提交的改动', checked: !commit, run: () => replace(href.doc(path, { mode: 'diff' })) },
+  { heading: '提交历史' },
+  ...commits.map((c) => ({
+    icon: 'git-commit-horizontal', label: c.subject, hint: ago(c.time), checked: c.hash === commit?.hash,
+    run: () => replace(href.doc(path, { mode: 'diff', rev: c.hash })),
+  })),
+].filter((item) => item !== false));
+
 // 在 body 里显示 path 的对比。rev：看哪次提交，空着就是未提交的改动（没有未提交改动时是最近一次提交）
 export async function showDiff(body, path, rev) {
   const data = await track(get('/api/diff', { path, ...(rev && { rev }) }));
   if (!body.isConnected) return;
   if (!data) return render(body, html`<div class="notice">${empty('git-compare', '这个文件不在 git 仓库里，没有可对比的版本')}</div>`);
-  const { commits, dirty, commit, ops } = data;
+  const { ops } = data;
   pairUp(ops);
   const opened = new Set();
   const count = (t) => ops.filter((op) => op.t === t).length;
 
   const draw = () => render(body, html`
     <div class="diff">
-      <header class="diff-head">
-        <button class="btn" data-versions>${icon(commit ? 'git-commit-horizontal' : 'pencil')}<span class="ell">${commit ? commit.subject : '未提交的改动'}</span>${icon('chevron-down', 'xs')}</button>
-        <span class="diff-meta ell">${commit ? `${commit.hash.slice(0, 7)} · ${commit.author} · ${ago(commit.time)}` : '和最近一次提交相比'}</span>
-        <span class="grow"></span>
-        <span class="delta"><b class="add">+${count('+')}</b><b class="del">−${count('-')}</b></span>
-      </header>
+      ${versionHead(data, html`<span class="delta"><b class="add">+${count('+')}</b><b class="del">−${count('-')}</b></span>`)}
       <div class="diff-lines">${ops.some((op) => op.t !== ' ') ? lines(ops, opened) : empty('circle-check', '两个版本内容相同')}</div>
     </div>`);
   draw();
@@ -83,12 +97,5 @@ export async function showDiff(body, path, rev) {
     for (let i = Number(button.dataset.from); i <= Number(button.dataset.to); i++) opened.add(i);
     draw();
   });
-  on(body, 'click', '[data-versions]', (_e, button) => menu(button, [
-    dirty && { icon: 'pencil', label: '未提交的改动', checked: !commit, run: () => replace(href.doc(path, { mode: 'diff' })) },
-    { heading: '提交历史' },
-    ...commits.map((c) => ({
-      icon: 'git-commit-horizontal', label: c.subject, hint: ago(c.time), checked: c.hash === commit?.hash,
-      run: () => replace(href.doc(path, { mode: 'diff', rev: c.hash })),
-    })),
-  ].filter((item) => item !== false)));
+  on(body, 'click', '[data-versions]', (_e, button) => pickVersion(button, path, data));
 }

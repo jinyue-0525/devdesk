@@ -7,6 +7,8 @@ import { CONFIG, HOME, within } from './config.mjs';
 
 const exec = promisify(execFile);
 export const run = (cmd, args) => exec(cmd, args, { maxBuffer: 64 * 1024 * 1024 }).then((r) => r.stdout);
+// 输出不当文字解码，原样拿到（图片这类二进制内容）
+export const runRaw = (cmd, args) => exec(cmd, args, { maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' }).then((r) => r.stdout);
 // 命令失败时当作没有输出
 export const tryRun = (cmd, args) => run(cmd, args).catch(() => '');
 

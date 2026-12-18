@@ -3,7 +3,7 @@ import { $, $$, html, icon, on, render } from '../core/dom.js';
 import { sinceTag } from '../core/format.js';
 import { href } from '../core/router.js';
 import { state, watch } from '../core/store.js';
-import { isUp, reorderServices } from '../data/services.js';
+import { isUp, reorderServices, stateLabel } from '../data/services.js';
 import { dot } from '../ui/controls.js';
 
 const list = $('#svc-list');
@@ -12,9 +12,9 @@ const list = $('#svc-list');
 function note(s) {
   const { state: st, wrongPort, ports, since } = s.status;
   if (wrongPort) return html`<span class="note warn" data-tip="配置的端口是 ${s.port}，实际监听的不一样">:${ports.join(' :')}</span>`;
-  if (st === 'starting') return html`<span class="note">${sinceTag(since)}</span>`;
+  if (st === 'building' || st === 'starting') return html`<span class="note">${sinceTag(since)}</span>`;
   if (st === 'queued') return html`<span class="note">排队中</span>`;
-  if (st === 'failed') return html`<span class="note bad">异常退出</span>`;
+  if (st === 'failed') return html`<span class="note bad">${stateLabel(s)}</span>`;
   return s.port && html`<span class="note">:${s.port}</span>`;
 }
 

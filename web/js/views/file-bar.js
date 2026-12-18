@@ -1,9 +1,14 @@
-// 预览文件时顶栏上共用的两块：文件位置，和“用别的应用打开”的按钮
+// 预览文件时顶栏上共用的几块：文件位置、预览和对比的切换、“用别的应用打开”的按钮
+import { register } from '../core/actions.js';
 import { fileUrl } from '../core/api.js';
 import { html, icon } from '../core/dom.js';
 import { baseName } from '../core/format.js';
+import { href, replace } from '../core/router.js';
 import { state } from '../core/store.js';
 import { FILE_ICON, fileOf, isDrawio, kindOf } from '../data/files.js';
+import { segmented } from '../ui/controls.js';
+
+const MODES = [{ value: 'read', label: '预览', icon: 'book-open' }, { value: 'diff', label: '对比', icon: 'git-compare' }];
 
 // 文件在项目里的位置：目录是淡的，文件名是深的
 export function crumbs(path) {
@@ -16,6 +21,13 @@ export function crumbs(path) {
       <b class="ell">${baseName(path)}</b>
     </div>`;
 }
+
+// 预览 / 对比。params 是地址里的参数，mode=diff 时是对比
+export const modeSwitch = (params) => segmented('doc.mode', MODES, params.mode === 'diff' ? 'diff' : 'read');
+
+register({
+  'doc.mode': ({ value }) => replace(href.doc(state.route.arg, { mode: value === 'diff' && 'diff' })),
+});
 
 export const fileActions = (path) => html`
   ${isDrawio(path) && html`<button class="btn" data-act="file.open" data-how="drawio" data-path="${path}">${icon('pen-tool')}在 draw.io 中编辑</button>`}

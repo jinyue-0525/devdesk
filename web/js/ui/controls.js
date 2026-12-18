@@ -8,7 +8,7 @@ export const segmented = (act, options, value) => html`
     ${options.map((o) => html`<button class="${o.value === value && 'on'}" data-act="${act}" data-value="${o.value}" data-tip="${o.tip}">${o.icon && icon(o.icon)}${o.label}</button>`)}
   </div>`;
 
-// 状态小圆点。state 是服务的状态：running、starting、queued、stopping、stopped、failed
+// 状态小圆点。state 是服务的状态：running、building、starting、queued、stopping、stopped、failed
 export const dot = (state) => html`<span class="dot ${state}"></span>`;
 
 // 空状态：一个图标加一句话

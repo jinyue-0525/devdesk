@@ -5,7 +5,7 @@ import { href } from '../core/router.js';
 import { state, watch } from '../core/store.js';
 import { FILE_ICON, GIT, typeOf } from '../data/files.js';
 import { currentProject } from '../data/projects.js';
-import { STATE, isExternal, isUp } from '../data/services.js';
+import { STATE, isExternal, isUp, stateLabel } from '../data/services.js';
 import { hue, initials } from '../shell/rail.js';
 import { dot, empty } from '../ui/controls.js';
 
@@ -14,7 +14,8 @@ const LIST_MAX = 8;
 function serviceCard(s) {
   const { state: st, since, ready, wrongPort, ports } = s.status;
   const up = isUp(s);
-  const detail = st === 'starting' ? html`已经等了 ${sinceTag(since)}`
+  const detail = st === 'building' ? html`已经构建了 ${sinceTag(since)}`
+    : st === 'starting' ? html`已经等了 ${sinceTag(since)}`
     : st === 'running' && since ? html`已运行 ${sinceTag(since)}${ready && `，启动用时 ${duration(ready - since)}`}`
     : isExternal(s) ? '不是从工作台启动的'
     : st === 'failed' ? `退出码 ${s.exit}` : '';
@@ -25,7 +26,7 @@ function serviceCard(s) {
         <button class="icon-btn ${up ? 'halt' : 'go'}" data-act="service.${up ? 'stop' : 'start'}" data-id="${s.id}" data-tip="${up ? '停止' : '启动'}">${icon(up ? 'square' : 'play')}</button>
       </div>
       <div class="card-main">
-        <span class="tone ${STATE[st].tone}">${STATE[st].label}</span>
+        <span class="tone ${STATE[st].tone}">${stateLabel(s)}</span>
         ${wrongPort ? html`<span class="tone warn">实际端口 ${ports.join('、')}</span>` : s.port && html`<span class="mono">localhost:${s.port}</span>`}
       </div>
       <div class="card-foot">${detail}</div>

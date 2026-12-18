@@ -1,10 +1,10 @@
-// 开发服务：增删改、启动停止、判断状态
+// 开发服务：增删改、构建和启动、停止、判断状态
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, rmSync } from 'node:fs';
 import { uptime } from 'node:os';
 import { SERVICES_FILE, expandHome, readJson, within, writeJson } from './config.mjs';
 import { push, watching } from './events.mjs';
-import { logFile, openLog, rotate } from './logs.mjs';
+import { clearLog, logFile, logNote, openLog, rotate } from './logs.mjs';
 import { listenMap, notify, processTree } from './system.mjs';
 
 // 被信号结束时，shell 会以 128+信号值退出（130 INT、137 KILL、143 TERM）
@@ -48,6 +48,7 @@ function compute(s, ports, tree) {
   const m = mark(s.id);
   if (alive(s.pid)) {
     if (m.stopping) return { state: 'stopping', pid: s.pid, owned: true };
+    if (s.building) return { state: 'building', pid: s.pid, owned: true, since: s.startedAt };
     const own = ownPorts(s.pid, ports, tree);
     const base = { pid: s.pid, owned: true, since: s.startedAt, ports: own };
     // 配了端口的服务，要等到开始监听才算就绪
@@ -59,7 +60,8 @@ function compute(s, ports, tree) {
   const outsider = s.port && ports.get(s.port);
   if (outsider) return { state: 'running', pid: outsider, owned: false };
   if (m.queued) return { state: 'queued' };
-  return { state: s.exit != null && !CLEAN_EXIT.includes(s.exit) ? 'failed' : 'stopped' };
+  if (s.exit == null || CLEAN_EXIT.includes(s.exit)) return { state: 'stopped' };
+  return { state: 'failed', buildFailed: s.buildFailed };
 }
 
 // 查一次端口和进程，算出所有服务的状态，有变化就推给页面
@@ -89,7 +91,7 @@ export const refresh = () => (queue = queue.then(check, check));
 
 // 页面开着、或者有服务正在启动时，每 3 秒查一次
 setInterval(() => {
-  const busy = services.some((s) => ['starting', 'queued'].includes(stateOf(s)));
+  const busy = services.some((s) => ['building', 'starting', 'queued'].includes(stateOf(s)));
   if (services.length && (watching() || busy)) refresh();
 }, 3000);
 
@@ -98,8 +100,9 @@ export async function list() {
   return services.map((s) => ({ ...s, url: s.port ? `http://localhost:${s.port}` : '', status: statuses.get(s.id) || { state: 'stopped' } }));
 }
 
-export async function upsert({ id, name, cwd, cmd, port }) {
-  const fields = { name, cwd: expandHome(cwd), cmd, port: Number(port) || null };
+// build：可选的构建命令，每次启动前先运行
+export async function upsert({ id, name, cwd, cmd, build, port }) {
+  const fields = { name, cwd: expandHome(cwd), cmd, build, port: Number(port) || null };
   const s = find(id) || { id: Date.now().toString(36), pid: null, exit: null };
   if (!find(id)) services.push(s);
   Object.assign(s, fields);
@@ -125,28 +128,40 @@ export function reorder(ids) {
   push({ type: 'services' });
 }
 
+// 起一个进程跑构建命令或启动命令，输出接在日志后面。构建成功接着启动，失败就停在这里
+function spawnPhase(s, cwd, building) {
+  const command = building ? s.build : s.cmd;
+  if (s.build) logNote(s.id, `$ ${command}`);
+  const fd = openLog(s.id);
+  // 用登录交互 shell 启动，带上终端里的 PATH（node、java、mvn 等）；detached 让它自成一个进程组，停止时连子进程一起结束
+  const child = spawn('/bin/zsh', ['-ilc', command], { cwd, detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, FORCE_COLOR: '0' } });
+  closeSync(fd);
+  Object.assign(s, { pid: child.pid, exit: null, startedAt: Date.now(), readyAt: null, building, buildFailed: false });
+  child.on('exit', (code, signal) => {
+    if (s.pid !== child.pid) return;   // 已经被新的一次启动取代
+    const m = mark(s.id);
+    Object.assign(s, { pid: null, exit: signal || code, building: false });
+    if (building && code === 0 && !m.stopping) spawnPhase(s, cwd, false);
+    else {
+      const expected = m.stopping || Date.now() - (m.stoppedAt || 0) < 15_000 || CLEAN_EXIT.includes(s.exit);
+      s.buildFailed = building && !expected;
+      if (!expected) notify(`${s.name} ${building ? '构建失败' : '异常退出'}`, `退出码 ${s.exit}，点开工作台看日志`);
+    }
+    save();
+    refresh();
+  });
+  child.unref();
+}
+
 export async function start(s) {
   if (alive(s.pid)) return;
   const cwd = expandHome(s.cwd);
   if (!existsSync(cwd)) throw new Error(`目录不存在：${cwd}`);
   const ports = await listenMap();
   if (s.port && ports.has(s.port)) throw new Error(`端口 ${s.port} 已被进程 ${ports.get(s.port)} 占用`);
-  const fd = openLog(s.id);
-  // 用登录交互 shell 启动，带上终端里的 PATH（node、java、mvn 等）；detached 让它自成一个进程组，停止时连子进程一起结束
-  const child = spawn('/bin/zsh', ['-ilc', s.cmd], { cwd, detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, FORCE_COLOR: '0' } });
-  closeSync(fd);
+  clearLog(s.id);
   mark(s.id).queued = false;
-  Object.assign(s, { pid: child.pid, exit: null, startedAt: Date.now(), readyAt: null });
-  child.on('exit', (code, signal) => {
-    if (s.pid !== child.pid) return;   // 已经被新的一次启动取代
-    Object.assign(s, { pid: null, exit: signal || code });
-    const m = mark(s.id);
-    const expected = m.stopping || Date.now() - (m.stoppedAt || 0) < 15_000 || CLEAN_EXIT.includes(s.exit);
-    if (!expected) notify(`${s.name} 异常退出`, `退出码 ${s.exit}，点开工作台看日志`);
-    save();
-    refresh();
-  });
-  child.unref();
+  spawnPhase(s, cwd, Boolean(s.build));
   save();
   await refresh();
 }
@@ -177,7 +192,7 @@ export async function restart(s) {
   await start(s);
 }
 
-// 按列表顺序依次启动：有端口的等端口通了再启动下一个。排好队就返回，进度通过状态看
+// 按列表顺序依次启动：等构建完成、有端口的再等端口通了，才启动下一个。排好队就返回，进度通过状态看
 export async function startAll(project) {
   await refresh();
   const todo = inProject(project).filter((s) => !['running', 'starting'].includes(stateOf(s)));
@@ -199,6 +214,11 @@ async function launch(todo) {
     } catch (e) {
       return giveUp(todo.slice(i), `${s.name} 启动失败`, e.message);
     }
+    while (stateOf(s) === 'building') {
+      await sleep(1000);
+      await refresh();
+    }
+    if (stateOf(s) === 'failed') return giveUp(todo.slice(i + 1), `${s.name} 没有启动成功`, '后面的服务没有继续启动');
     if (!s.port) continue;
     const deadline = Date.now() + READY_TIMEOUT;
     while (stateOf(s) === 'starting' && Date.now() < deadline) {

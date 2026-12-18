@@ -35,7 +35,8 @@ async function showRoute() {
   const owner = route.name === 'doc' && ownerOf(route.arg);
   if (owner && owner.path !== state.project) await track(selectProject(owner.path));
   const key = `${route.name}/${route.arg}`;
-  if (current?.key === key) return current.view?.update?.(route);
+  // 同一个页面只是参数变了（比如切到对比）：页面自己会处理的就地更新，不会的重新装一遍
+  if (current?.key === key && current.view?.update) return current.view.update(route);
   current?.view?.unmount?.();
   // 每个页面都拿到全新的顶栏和内容区，上一个页面绑的事件随旧元素一起消失
   const bar = document.createElement('div');

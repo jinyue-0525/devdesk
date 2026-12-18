@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { diffLines } from './diff.mjs';
-import { run, tryRun } from './system.mjs';
+import { runRaw, tryRun } from './system.mjs';
 
 const repos = new Map();    // 目录 → Promise<{ root, gitDir } | null>
 const states = new Map();   // 项目 → { files: Map<绝对路径, new | mod | del>, branch, stamp }
@@ -53,13 +53,14 @@ export async function refreshStatus(project, touched) {
   return changed;
 }
 
-// 某个版本里的文件内容；那个版本里没有这个文件时为 null
-const show = (root, ref, rel) => run('git', git(root, 'show', `${ref}:${rel}`)).catch(() => null);
+// 某个版本里的文件内容（原始字节）；那个版本里没有这个文件时为 null
+const show = (root, ref, rel) => runRaw('git', git(root, 'show', `${ref}:${rel}`)).catch(() => null);
 
-// 文件在最近一次提交里的内容；不在仓库里或还没提交过时为 null
+// 文件在最近一次提交里的文字内容；不在仓库里或还没提交过时为 null
 export async function headText(path) {
   const repo = await repoOf(dirname(path));
-  return repo && show(repo.root, 'HEAD', relative(repo.root, path));
+  const head = repo && await show(repo.root, 'HEAD', relative(repo.root, path));
+  return head ? head.toString() : null;
 }
 
 // 改过这个文件的提交，新的在前；path 和 from 是文件在那次提交之后、之前的路径（改名时不同）
@@ -73,16 +74,34 @@ async function history(root, rel) {
   });
 }
 
-// 文件的改动对比。不指定 rev：有未提交改动时和最近一次提交比，否则看最近一次提交改了什么；指定 rev：看那次提交改了什么
-export async function fileDiff(path, rev) {
+// 要对比的两个版本的内容。不指定 rev：有未提交改动时是“最近一次提交 → 现在的文件”，否则是最近一次提交的前后；
+// 指定 rev：那次提交的前后。before / after 是原始字节，那个版本里没有这个文件时为 null。文件不在仓库里时返回 null
+async function versions(path, rev) {
   const repo = await repoOf(dirname(path));
   if (!repo) return null;
   const rel = relative(repo.root, path);
   const [commits, head] = await Promise.all([history(repo.root, rel), show(repo.root, 'HEAD', rel)]);
-  const text = readFileSync(path, 'utf8');
-  const dirty = head !== text;
-  if (!rev && dirty) return { commits, dirty, commit: null, ops: diffLines(head ?? '', text) };
+  const now = readFileSync(path);
+  const dirty = !head?.equals(now);
+  if (!rev && dirty) return { commits, dirty, commit: null, before: head, after: now };
   const commit = rev ? commits.find((c) => c.hash === rev) : commits[0];
   const [before, after] = await Promise.all([show(repo.root, `${commit.hash}^`, commit.from), show(repo.root, commit.hash, commit.path)]);
-  return { commits, dirty, commit, ops: diffLines(before ?? '', after ?? '') };
+  return { commits, dirty, commit, before, after };
 }
+
+// 文字文件的逐行对比
+export async function fileDiff(path, rev) {
+  const found = await versions(path, rev);
+  if (!found) return null;
+  const { before, after, ...info } = found;
+  return { ...info, ops: diffLines(before?.toString() ?? '', after?.toString() ?? '') };
+}
+
+// 图片的前后两版：只说两版各自有没有，内容用 versionBlob 另取
+export async function fileVersions(path, rev) {
+  const found = await versions(path, rev);
+  return found && { ...found, before: Boolean(found.before), after: Boolean(found.after) };
+}
+
+// side：before 或 after
+export const versionBlob = async (path, rev, side) => (await versions(path, rev))[side];

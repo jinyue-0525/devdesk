@@ -81,6 +81,14 @@ pre.mermaid.failed { height: auto; padding: 14px 16px; border-left: 3px solid va
 @keyframes changed { from { background: color-mix(in srgb, var(--ok) 20%, transparent); } }
 ::highlight(search) { background: color-mix(in srgb, var(--warn) 42%, transparent); }
 
+/* 选中文字时冒出来的“复制引用” */
+.quote {
+  position: fixed; z-index: 5; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 30px; background: var(--text); color: var(--panel);
+  font-size: 12px; font-weight: 500; box-shadow: var(--shadow-pop); animation: pop-in .2s var(--spring); transition: transform .1s;
+}
+.quote:active { transform: scale(.96); }
+.quote .i { width: 14px; height: 14px; }
+
 /* 右下角的“几处改动”小条 */
 .changes {
   position: sticky; bottom: 18px; z-index: 2; display: flex; align-items: center; gap: 2px; width: fit-content; margin: 0 24px 18px auto; padding: 4px 4px 4px 14px;

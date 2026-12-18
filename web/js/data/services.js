@@ -6,6 +6,7 @@ import { set, state } from '../core/store.js';
 // 各个状态怎么显示：文字和色调
 export const STATE = {
   running: { label: '运行中', tone: 'ok' },
+  building: { label: '构建中', tone: 'info' },
   starting: { label: '启动中', tone: 'info' },
   queued: { label: '排队中', tone: '' },
   stopping: { label: '正在停止', tone: 'warn' },
@@ -14,8 +15,10 @@ export const STATE = {
 };
 
 export const serviceOf = (id) => state.services.find((s) => s.id === id);
-// 有进程在（运行中、启动中或正在停止）
-export const isUp = (s) => ['running', 'starting', 'stopping'].includes(s.status.state);
+// 状态的文字。异常退出里把构建没通过的单独说出来
+export const stateLabel = (s) => (s.status.buildFailed ? '构建失败' : STATE[s.status.state].label);
+// 有进程在（构建中、启动中、运行中或正在停止）
+export const isUp = (s) => ['building', 'starting', 'running', 'stopping'].includes(s.status.state);
 // 进程不是从工作台启动的
 export const isExternal = (s) => Boolean(s.status.pid && !s.status.owned);
 
