@@ -2,8 +2,19 @@
   "name": "devdesk",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "install-agent": "node scripts/agent.mjs install",
+    "uninstall-agent": "node scripts/agent.mjs uninstall"
+  },
   "dependencies": {
+    "highlight.js": "^11.13.0",
     "lucide-static": "^1.94.0",
-    "marked": "^18.4.2"
+    "marked": "^18.4.2",
+    "marked-highlight": "^2.2.4",
+    "mermaid": "^13.0.0"
   }
 }
